@@ -47,9 +47,6 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# PC Agent secrets & environment
+# Environment secrets
 .env
-pc_agent/.env
-pc_agent/.venv/
-pc_agent/web/node_modules/
 
