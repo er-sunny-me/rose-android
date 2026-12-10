@@ -2,7 +2,8 @@ $ErrorActionPreference = "Stop"
 $env:Path = "$env:LOCALAPPDATA\Android\Sdk\platform-tools;$env:Path"
 
 $pkg = "com.gema.gema_agent"
-$apk = "d:\gema\build\app\outputs\flutter-apk\app-release.apk"
+$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$apk = Join-Path $repoRoot "build\app\outputs\flutter-apk\app-release.apk"
 
 Write-Host "Checking connected Android device..."
 $devs = adb devices | Select-String -Pattern "\tdevice$"

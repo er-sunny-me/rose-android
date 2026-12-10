@@ -1,5 +1,6 @@
 package com.gema.gema_agent
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
@@ -16,6 +18,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 
 class AgentForegroundService : Service() {
 
@@ -49,6 +52,9 @@ class AgentForegroundService : Service() {
 
         @Volatile
         var wakeWordThreshold: Float = 0.40f
+
+        @Volatile
+        var cameraActive: Boolean = false
 
         @Volatile
         var onStopSignal: (() -> Unit)? = null
@@ -471,17 +477,28 @@ class AgentForegroundService : Service() {
     }
 
     private fun startForegroundTyped(notification: Notification, mode: String) {
-        val needsMic = (mode == "live") || wakeWordEnabled
+        val hasMicPerm = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCamPerm = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        val needsMic = ((mode == "live") || wakeWordEnabled) && hasMicPerm
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val fgsType = if (mode == "live") {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            var fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            if (mode == "live") {
+                fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                if (hasMicPerm) {
+                    fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                }
+                if (cameraActive && hasCamPerm) {
+                    fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+                }
             } else if (needsMic) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            } else {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             }
             try {
                 startForeground(NOTIFICATION_ID, notification, fgsType)

@@ -78,6 +78,32 @@ class VisionHelper {
 }
 
 class PcBridgeClient {
+  static bool isAllowedBridgeUri(Uri uri) {
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme == 'https') return true;
+    if (scheme != 'http') return false;
+    final host = uri.host.toLowerCase();
+    if (host == 'localhost' || host == '127.0.0.1' || host == '::1' || host.endsWith('.local')) {
+      return true;
+    }
+    final parts = host.split('.');
+    if (parts.length == 4) {
+      final a = int.tryParse(parts[0]);
+      final b = int.tryParse(parts[1]);
+      final c = int.tryParse(parts[2]);
+      final d = int.tryParse(parts[3]);
+      if (a != null && b != null && c != null && d != null &&
+          a >= 0 && a <= 255 && b >= 0 && b <= 255 &&
+          c >= 0 && c <= 255 && d >= 0 && d <= 255) {
+        if (a == 10) return true;
+        if (a == 192 && b == 168) return true;
+        if (a == 172 && b >= 16 && b <= 31) return true;
+        if (a == 127) return true;
+      }
+    }
+    return false;
+  }
+
   static String _normalizeBase(String rawUrl) {
     var u = rawUrl.trim();
     if (u.isEmpty) return '';
@@ -98,10 +124,17 @@ class PcBridgeClient {
     if (base.isEmpty) {
       return {'ok': false, 'error': 'PC Bridge URL not configured in Settings'};
     }
+    final uri = Uri.tryParse('$base/ping');
+    if (uri == null || !isAllowedBridgeUri(uri)) {
+      return {
+        'ok': false,
+        'error': 'Insecure HTTP is only allowed for local/LAN hosts; use HTTPS for remote endpoints.',
+      };
+    }
     try {
       final resp = await http
           .get(
-            Uri.parse('$base/ping'),
+            uri,
             headers: {
               if (token.trim().isNotEmpty) 'Authorization': 'Bearer ${token.trim()}',
             },
@@ -130,10 +163,17 @@ class PcBridgeClient {
         'error': 'PC Bridge URL empty. Settings -> Phone -> PC LAN Bridge mein URL daalein.'
       };
     }
+    final uri = Uri.tryParse('$base/command');
+    if (uri == null || !isAllowedBridgeUri(uri)) {
+      return {
+        'ok': false,
+        'error': 'Insecure HTTP is only allowed for local/LAN hosts; use HTTPS for remote endpoints.',
+      };
+    }
     try {
       final resp = await http
           .post(
-            Uri.parse('$base/command'),
+            uri,
             headers: {
               'Content-Type': 'application/json',
               if (token.trim().isNotEmpty) 'Authorization': 'Bearer ${token.trim()}',

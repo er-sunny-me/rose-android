@@ -788,4 +788,33 @@ class DeviceBridge {
         .invokeMapMethod<String, dynamic>('runAdbShell', {'command': command});
     return res ?? {'ok': false};
   }
+
+  Future<bool> saveSecureSecrets(Map<String, String> secrets) async {
+    try {
+      final res = await _control.invokeMethod<bool>(
+        'saveSecureSecrets',
+        {'secrets': secrets},
+      );
+      return res ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<Map<String, String>> loadSecureSecrets(List<String> keys) async {
+    try {
+      final res = await _control.invokeMapMethod<dynamic, dynamic>(
+        'loadSecureSecrets',
+        {'keys': keys},
+      );
+      if (res == null) return const {};
+      return res.map((k, v) => MapEntry(k.toString(), v?.toString() ?? ''));
+    } on MissingPluginException {
+      return const {};
+    } on PlatformException {
+      return const {};
+    }
+  }
 }

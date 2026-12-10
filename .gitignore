@@ -47,6 +47,9 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# Environment secrets
+# Environment secrets & release signing
 .env
+android/key.properties
+*.jks
+*.keystore
 

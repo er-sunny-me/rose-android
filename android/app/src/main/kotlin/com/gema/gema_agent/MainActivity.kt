@@ -559,13 +559,18 @@ class MainActivity : FlutterActivity() {
                     return
                 }
                 val facing = call.argument<String>("facing") ?: "back"
+                AgentForegroundService.cameraActive = true
                 cameraStreamer.start(facing) { ok, err ->
+                    if (!ok) {
+                        AgentForegroundService.cameraActive = false
+                    }
                     mainHandler.post {
                         result.success(mapOf("ok" to ok, "facing" to facing, "error" to err))
                     }
                 }
             }
             "stopCameraVision" -> {
+                AgentForegroundService.cameraActive = false
                 cameraStreamer.stop()
                 result.success(mapOf("ok" to true))
             }
@@ -1085,6 +1090,20 @@ class MainActivity : FlutterActivity() {
             "runAdbShell" -> {
                 val cmd = call.argument<String>("command") ?: ""
                 runAsync { privilegedController.runShell(cmd) }.invokeOnResult(result)
+            }
+            "saveSecureSecrets" -> {
+                val raw = call.argument<Map<*, *>>("secrets") ?: emptyMap<Any, Any>()
+                val secrets = mutableMapOf<String, String>()
+                for ((k, v) in raw) {
+                    val key = k?.toString() ?: continue
+                    secrets[key] = v?.toString() ?: ""
+                }
+                result.success(SecurePrefsStore.saveSecrets(applicationContext, secrets))
+            }
+            "loadSecureSecrets" -> {
+                val rawKeys = call.argument<List<*>>("keys") ?: emptyList<Any>()
+                val keys = rawKeys.mapNotNull { it?.toString() }
+                result.success(SecurePrefsStore.loadSecrets(applicationContext, keys))
             }
 
             else -> result.notImplemented()

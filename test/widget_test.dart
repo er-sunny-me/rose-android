@@ -6,6 +6,7 @@ import 'package:rose_agent/services/agent_tools.dart';
 import 'package:rose_agent/services/device_bridge.dart';
 import 'package:rose_agent/services/inception_client.dart';
 import 'package:rose_agent/services/research_service.dart';
+import 'package:rose_agent/services/vision_helper.dart';
 
 class FakeDeviceBridge extends DeviceBridge {
   final List<String> calls = [];
@@ -103,6 +104,52 @@ void main() {
     expect(const AgentSettings().wakeWordThreshold, closeTo(0.40, 0.001));
     expect(const AgentSettings().mercuryReasoningEffort, 'high');
     expect(const AgentSettings().tavilyApiKey, '');
+  });
+
+  test('AgentSettings scrubs secrets in toPublicJson and restores with withSecrets', () {
+    const original = AgentSettings(
+      apiKey: 'gem-secret',
+      inceptionApiKey: 'inc-secret',
+      tavilyApiKey: 'tav-secret',
+      pcBridgeToken: 'bridge-secret',
+      pcBridgeUrl: 'http://192.168.1.20:8765',
+    );
+    final pub = original.toPublicJson();
+    expect(pub['apiKey'], '');
+    expect(pub['inceptionApiKey'], '');
+    expect(pub['tavilyApiKey'], '');
+    expect(pub['pcBridgeToken'], '');
+    expect(pub['pcBridgeUrl'], 'http://192.168.1.20:8765');
+
+    final restored = AgentSettings(pcBridgeUrl: pub['pcBridgeUrl'] as String)
+        .withSecrets(original.extractSecrets());
+    expect(restored.apiKey, 'gem-secret');
+    expect(restored.inceptionApiKey, 'inc-secret');
+    expect(restored.tavilyApiKey, 'tav-secret');
+    expect(restored.pcBridgeToken, 'bridge-secret');
+  });
+
+  test('PcBridgeClient restricts plaintext HTTP to local/LAN hosts', () {
+    expect(
+      PcBridgeClient.isAllowedBridgeUri(Uri.parse('http://192.168.1.10:8765')),
+      true,
+    );
+    expect(
+      PcBridgeClient.isAllowedBridgeUri(Uri.parse('http://10.0.0.5:8765')),
+      true,
+    );
+    expect(
+      PcBridgeClient.isAllowedBridgeUri(Uri.parse('http://localhost:8765')),
+      true,
+    );
+    expect(
+      PcBridgeClient.isAllowedBridgeUri(Uri.parse('https://rose.example.com')),
+      true,
+    );
+    expect(
+      PcBridgeClient.isAllowedBridgeUri(Uri.parse('http://example.com')),
+      false,
+    );
   });
 
   test('InceptionClient converts tools to OpenAI lowercase schema', () {

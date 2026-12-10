@@ -237,13 +237,42 @@ class AgentController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_prefsSettingsKey);
+      AgentSettings loaded = const AgentSettings();
       if (raw != null && raw.isNotEmpty) {
-        _settings = AgentSettings.fromJsonString(raw);
-        if (!_discoveredModels.contains(_settings.modelId)) {
-          _discoveredModels = [_settings.modelId, ..._discoveredModels];
-        }
-        notifyListeners();
+        loaded = AgentSettings.fromJsonString(raw);
       }
+
+      final secureSecrets =
+          await _bridge.loadSecureSecrets(AgentSettings.secretKeys);
+      final legacySecrets = loaded.extractSecrets();
+      final hasLegacyPlaintext =
+          legacySecrets.values.any((v) => v.trim().isNotEmpty);
+
+      if (hasLegacyPlaintext) {
+        // Migrate legacy plaintext keys into Android Keystore and scrub prefs.
+        final merged = <String, String>{
+          for (final k in AgentSettings.secretKeys)
+            k: (secureSecrets[k]?.isNotEmpty == true)
+                ? secureSecrets[k]!
+                : (legacySecrets[k] ?? ''),
+        };
+        final saved = await _bridge.saveSecureSecrets(merged);
+        loaded = loaded.withSecrets(merged);
+        if (saved) {
+          await prefs.setString(
+            _prefsSettingsKey,
+            jsonEncode(loaded.toPublicJson()),
+          );
+        }
+      } else if (secureSecrets.isNotEmpty) {
+        loaded = loaded.withSecrets(secureSecrets);
+      }
+
+      _settings = loaded;
+      if (!_discoveredModels.contains(_settings.modelId)) {
+        _discoveredModels = [_settings.modelId, ..._discoveredModels];
+      }
+      notifyListeners();
     } catch (_) {}
   }
 
@@ -255,9 +284,11 @@ class AgentController extends ChangeNotifier {
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
+      final savedSecure =
+          await _bridge.saveSecureSecrets(updated.extractSecrets());
       await prefs.setString(
         _prefsSettingsKey,
-        jsonEncode(updated.toJson()),
+        jsonEncode(savedSecure ? updated.toPublicJson() : updated.toJson()),
       );
     } catch (_) {}
     await _syncNativeMercuryPrefs();

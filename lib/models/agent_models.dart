@@ -262,6 +262,35 @@ class AgentSettings {
     );
   }
 
+  static const List<String> secretKeys = [
+    'apiKey',
+    'inceptionApiKey',
+    'tavilyApiKey',
+    'pcBridgeToken',
+  ];
+
+  Map<String, String> extractSecrets() => {
+        'apiKey': apiKey,
+        'inceptionApiKey': inceptionApiKey,
+        'tavilyApiKey': tavilyApiKey,
+        'pcBridgeToken': pcBridgeToken,
+      };
+
+  AgentSettings withSecrets(Map<String, String> secrets) => copyWith(
+        apiKey: secrets['apiKey'] ?? apiKey,
+        inceptionApiKey: secrets['inceptionApiKey'] ?? inceptionApiKey,
+        tavilyApiKey: secrets['tavilyApiKey'] ?? tavilyApiKey,
+        pcBridgeToken: secrets['pcBridgeToken'] ?? pcBridgeToken,
+      );
+
+  Map<String, dynamic> toPublicJson() => {
+        ...toJson(),
+        'apiKey': '',
+        'inceptionApiKey': '',
+        'tavilyApiKey': '',
+        'pcBridgeToken': '',
+      };
+
   Map<String, dynamic> toJson() => {
         'apiKey': apiKey,
         'modelId': modelId,
