@@ -1,0 +1,329 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+enum AgentSessionState {
+  idle,
+  connecting,
+  listening,
+  speaking,
+  acting,
+  error,
+}
+
+enum TranscriptSpeaker {
+  user,
+  agent,
+  system,
+}
+
+class TranscriptEntry {
+  final String id;
+  final TranscriptSpeaker speaker;
+  String text;
+  final DateTime timestamp;
+  bool isPartial;
+
+  TranscriptEntry({
+    required this.id,
+    required this.speaker,
+    required this.text,
+    required this.timestamp,
+    this.isPartial = false,
+  });
+}
+
+enum ActionStatus {
+  running,
+  success,
+  failed,
+}
+
+class ActionLogEntry {
+  final String id;
+  final String toolName;
+  final String argsSummary;
+  ActionStatus status;
+  String? resultSummary;
+  Uint8List? beforeShot;
+  Uint8List? afterShot;
+  final DateTime timestamp;
+
+  ActionLogEntry({
+    required this.id,
+    required this.toolName,
+    required this.argsSummary,
+    this.status = ActionStatus.running,
+    this.resultSummary,
+    this.beforeShot,
+    this.afterShot,
+    required this.timestamp,
+  });
+}
+
+class PermissionSnapshot {
+  final bool microphone;
+  final bool camera;
+  final bool accessibility;
+  final bool defaultAssistant;
+  final bool exactAlarm;
+  final bool writeSecureSettings;
+  final bool batteryUnrestricted;
+  final bool overlay;
+  final bool notificationListener;
+  final bool postNotifications;
+  final bool contacts;
+  final bool callPhone;
+  final bool writeSettings;
+  final bool dndPolicy;
+
+  const PermissionSnapshot({
+    this.microphone = false,
+    this.camera = false,
+    this.accessibility = false,
+    this.defaultAssistant = false,
+    this.exactAlarm = false,
+    this.writeSecureSettings = false,
+    this.batteryUnrestricted = false,
+    this.overlay = false,
+    this.notificationListener = false,
+    this.postNotifications = false,
+    this.contacts = false,
+    this.callPhone = false,
+    this.writeSettings = false,
+    this.dndPolicy = false,
+  });
+
+  factory PermissionSnapshot.fromMap(Map<dynamic, dynamic> map) {
+    return PermissionSnapshot(
+      microphone: map['microphone'] == true,
+      camera: map['camera'] == true,
+      accessibility: map['accessibility'] == true,
+      defaultAssistant: map['defaultAssistant'] == true,
+      exactAlarm: map['exactAlarm'] == true,
+      writeSecureSettings: map['writeSecureSettings'] == true,
+      batteryUnrestricted: map['batteryUnrestricted'] == true,
+      overlay: map['overlay'] == true,
+      notificationListener: map['notificationListener'] == true,
+      postNotifications: map['postNotifications'] == true,
+      contacts: map['contacts'] == true,
+      callPhone: map['callPhone'] == true,
+      writeSettings: map['writeSettings'] == true,
+      dndPolicy: map['dndPolicy'] == true,
+    );
+  }
+
+  bool get coreReady => microphone && accessibility;
+}
+
+class AgentSettings {
+  final String apiKey;
+  final String modelId;
+  final String voiceName;
+  final String languageMode;
+  final bool sendScreenshots;
+  final bool showFloatingOverlay;
+  final bool speakerphone;
+  final bool confirmSensitiveActions;
+  final bool keepAliveInBackground;
+  final bool continuousScreenStream;
+  final String inceptionApiKey;
+  final String inceptionModelId;
+  final bool useInceptionForNonVoice;
+  final bool mercuryAutoNotifications;
+  final bool mercuryAutoMemory;
+  final bool mercurySilentUnlock;
+  final bool mercuryPopupRecovery;
+  final bool biometricUpiGate;
+  final bool captureActionTimeline;
+  final String pcBridgeUrl;
+  final String pcBridgeToken;
+  final bool wakeWordEnabled;
+  final double wakeWordThreshold;
+  final String tavilyApiKey;
+  final String mercuryReasoningEffort;
+
+  const AgentSettings({
+    this.apiKey = '',
+    this.modelId = 'gemini-4-live',
+    this.voiceName = 'Aoede',
+    this.languageMode = 'Hinglish (Hindi + English)',
+    this.sendScreenshots = true,
+    this.showFloatingOverlay = true,
+    this.speakerphone = true,
+    this.confirmSensitiveActions = false,
+    this.keepAliveInBackground = true,
+    this.continuousScreenStream = false,
+    this.inceptionApiKey = '',
+    this.inceptionModelId = 'mercury-3',
+    this.useInceptionForNonVoice = true,
+    this.mercuryAutoNotifications = true,
+    this.mercuryAutoMemory = true,
+    this.mercurySilentUnlock = true,
+    this.mercuryPopupRecovery = true,
+    this.biometricUpiGate = true,
+    this.captureActionTimeline = true,
+    this.pcBridgeUrl = '',
+    this.pcBridgeToken = '',
+    this.wakeWordEnabled = true,
+    this.wakeWordThreshold = 0.40,
+    this.tavilyApiKey = '',
+    this.mercuryReasoningEffort = 'high',
+  });
+
+  static const List<String> reasoningEfforts = ['low', 'medium', 'high'];
+
+  static const List<String> availableInceptionModels = [
+    'mercury-3',
+    'mercury-2.5',
+    'mercury-2',
+  ];
+
+  static const List<String> availableVoices = [
+    'Aoede',
+    'Charon',
+    'Fenrir',
+    'Kore',
+    'Puck',
+  ];
+
+  static const List<String> defaultModels = [
+    'gemini-4-live',
+    'gemini-3.8-live',
+    'gemini-3.8-live-extended-thinking',
+  ];
+
+  static const List<String> languageModes = [
+    'Hinglish (Hindi + English)',
+    'Hindi',
+    'English',
+  ];
+
+  AgentSettings copyWith({
+    String? apiKey,
+    String? modelId,
+    String? voiceName,
+    String? languageMode,
+    bool? sendScreenshots,
+    bool? showFloatingOverlay,
+    bool? speakerphone,
+    bool? confirmSensitiveActions,
+    bool? keepAliveInBackground,
+    bool? continuousScreenStream,
+    String? inceptionApiKey,
+    String? inceptionModelId,
+    bool? useInceptionForNonVoice,
+    bool? mercuryAutoNotifications,
+    bool? mercuryAutoMemory,
+    bool? mercurySilentUnlock,
+    bool? mercuryPopupRecovery,
+    bool? biometricUpiGate,
+    bool? captureActionTimeline,
+    String? pcBridgeUrl,
+    String? pcBridgeToken,
+    bool? wakeWordEnabled,
+    double? wakeWordThreshold,
+    String? tavilyApiKey,
+    String? mercuryReasoningEffort,
+  }) {
+    return AgentSettings(
+      apiKey: apiKey ?? this.apiKey,
+      modelId: modelId ?? this.modelId,
+      voiceName: voiceName ?? this.voiceName,
+      languageMode: languageMode ?? this.languageMode,
+      sendScreenshots: sendScreenshots ?? this.sendScreenshots,
+      showFloatingOverlay: showFloatingOverlay ?? this.showFloatingOverlay,
+      speakerphone: speakerphone ?? this.speakerphone,
+      confirmSensitiveActions:
+          confirmSensitiveActions ?? this.confirmSensitiveActions,
+      keepAliveInBackground:
+          keepAliveInBackground ?? this.keepAliveInBackground,
+      continuousScreenStream:
+          continuousScreenStream ?? this.continuousScreenStream,
+      inceptionApiKey: inceptionApiKey ?? this.inceptionApiKey,
+      inceptionModelId: inceptionModelId ?? this.inceptionModelId,
+      useInceptionForNonVoice:
+          useInceptionForNonVoice ?? this.useInceptionForNonVoice,
+      mercuryAutoNotifications:
+          mercuryAutoNotifications ?? this.mercuryAutoNotifications,
+      mercuryAutoMemory: mercuryAutoMemory ?? this.mercuryAutoMemory,
+      mercurySilentUnlock: mercurySilentUnlock ?? this.mercurySilentUnlock,
+      mercuryPopupRecovery:
+          mercuryPopupRecovery ?? this.mercuryPopupRecovery,
+      biometricUpiGate: biometricUpiGate ?? this.biometricUpiGate,
+      captureActionTimeline:
+          captureActionTimeline ?? this.captureActionTimeline,
+      pcBridgeUrl: pcBridgeUrl ?? this.pcBridgeUrl,
+      pcBridgeToken: pcBridgeToken ?? this.pcBridgeToken,
+      wakeWordEnabled: wakeWordEnabled ?? this.wakeWordEnabled,
+      wakeWordThreshold: wakeWordThreshold ?? this.wakeWordThreshold,
+      tavilyApiKey: tavilyApiKey ?? this.tavilyApiKey,
+      mercuryReasoningEffort:
+          mercuryReasoningEffort ?? this.mercuryReasoningEffort,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'apiKey': apiKey,
+        'modelId': modelId,
+        'voiceName': voiceName,
+        'languageMode': languageMode,
+        'sendScreenshots': sendScreenshots,
+        'showFloatingOverlay': showFloatingOverlay,
+        'speakerphone': speakerphone,
+        'confirmSensitiveActions': confirmSensitiveActions,
+        'keepAliveInBackground': keepAliveInBackground,
+        'continuousScreenStream': continuousScreenStream,
+        'inceptionApiKey': inceptionApiKey,
+        'inceptionModelId': inceptionModelId,
+        'useInceptionForNonVoice': useInceptionForNonVoice,
+        'mercuryAutoNotifications': mercuryAutoNotifications,
+        'mercuryAutoMemory': mercuryAutoMemory,
+        'mercurySilentUnlock': mercurySilentUnlock,
+        'mercuryPopupRecovery': mercuryPopupRecovery,
+        'biometricUpiGate': biometricUpiGate,
+        'captureActionTimeline': captureActionTimeline,
+        'pcBridgeUrl': pcBridgeUrl,
+        'pcBridgeToken': pcBridgeToken,
+        'wakeWordEnabled': wakeWordEnabled,
+        'wakeWordThreshold': wakeWordThreshold,
+        'tavilyApiKey': tavilyApiKey,
+        'mercuryReasoningEffort': mercuryReasoningEffort,
+      };
+
+  factory AgentSettings.fromJsonString(String raw) {
+    final map = jsonDecode(raw) as Map<String, dynamic>;
+    return AgentSettings(
+      apiKey: (map['apiKey'] as String?) ?? '',
+      modelId: (map['modelId'] as String?) ?? 'gemini-4-live',
+      voiceName: (map['voiceName'] as String?) ?? 'Aoede',
+      languageMode:
+          (map['languageMode'] as String?) ?? 'Hinglish (Hindi + English)',
+      sendScreenshots: (map['sendScreenshots'] as bool?) ?? true,
+      showFloatingOverlay: (map['showFloatingOverlay'] as bool?) ?? true,
+      speakerphone: (map['speakerphone'] as bool?) ?? true,
+      confirmSensitiveActions:
+          (map['confirmSensitiveActions'] as bool?) ?? false,
+      keepAliveInBackground: (map['keepAliveInBackground'] as bool?) ?? true,
+      continuousScreenStream: (map['continuousScreenStream'] as bool?) ?? false,
+      inceptionApiKey: (map['inceptionApiKey'] as String?) ?? '',
+      inceptionModelId: (map['inceptionModelId'] as String?) ?? 'mercury-3',
+      useInceptionForNonVoice:
+          (map['useInceptionForNonVoice'] as bool?) ?? true,
+      mercuryAutoNotifications:
+          (map['mercuryAutoNotifications'] as bool?) ?? true,
+      mercuryAutoMemory: (map['mercuryAutoMemory'] as bool?) ?? true,
+      mercurySilentUnlock: (map['mercurySilentUnlock'] as bool?) ?? true,
+      mercuryPopupRecovery: (map['mercuryPopupRecovery'] as bool?) ?? true,
+      biometricUpiGate: (map['biometricUpiGate'] as bool?) ?? true,
+      captureActionTimeline: (map['captureActionTimeline'] as bool?) ?? true,
+      pcBridgeUrl: (map['pcBridgeUrl'] as String?) ?? '',
+      pcBridgeToken: (map['pcBridgeToken'] as String?) ?? '',
+      wakeWordEnabled: (map['wakeWordEnabled'] as bool?) ?? true,
+      wakeWordThreshold:
+          ((map['wakeWordThreshold'] as num?)?.toDouble()) ?? 0.40,
+      tavilyApiKey: (map['tavilyApiKey'] as String?) ?? '',
+      mercuryReasoningEffort:
+          (map['mercuryReasoningEffort'] as String?) ?? 'high',
+    );
+  }
+}

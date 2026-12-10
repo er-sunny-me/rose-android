@@ -1,0 +1,1769 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/agent_models.dart';
+import '../services/agent_tools.dart';
+import '../services/device_bridge.dart';
+import '../services/gemini_live_client.dart';
+import '../services/inception_client.dart';
+import '../services/vision_helper.dart';
+
+class AgentController extends ChangeNotifier {
+  static const String _prefsSettingsKey = 'gema_agent_settings_v1';
+
+  final DeviceBridge _bridge = DeviceBridge();
+  final GeminiLiveClient _liveClient = GeminiLiveClient();
+  final InceptionClient _inceptionClient = InceptionClient();
+  late final ToolExecutor _toolExecutor;
+
+  AgentSettings _settings = const AgentSettings();
+  PermissionSnapshot _permissions = const PermissionSnapshot();
+  AgentSessionState _sessionState = AgentSessionState.idle;
+  bool _muted = false;
+  double _micAmplitude = 0.0;
+  double _speakerAmplitude = 0.0;
+  String? _statusMessage;
+  String? _lastError;
+
+  final List<TranscriptEntry> _transcripts = [];
+  final List<ActionLogEntry> _actions = [];
+  List<Map<String, dynamic>> _memories = [];
+  List<Map<String, dynamic>> _cronJobs = [];
+  List<Map<String, dynamic>> _routines = [];
+  List<Map<String, dynamic>> _macros = [];
+  List<Map<String, dynamic>> _appUsage = [];
+  bool _adbPortOpen = false;
+  bool _adbAuthorized = false;
+  String? _adbStatusNote;
+  bool _cameraVisionActive = false;
+  String _cameraFacing = 'back';
+  Uint8List? _lastCameraFrame;
+  bool _capturingScreen = false;
+  bool _runningTextTask = false;
+  List<String> _discoveredModels = List.of(AgentSettings.defaultModels);
+  List<String> _discoveredInceptionModels =
+      List.of(AgentSettings.availableInceptionModels);
+  bool _loadingModels = false;
+  bool _loadingInceptionModels = false;
+  final List<Map<String, dynamic>> _textHistory = [];
+
+  StreamSubscription<Uint8List>? _micSub;
+  StreamSubscription<Uint8List>? _cameraSub;
+  StreamSubscription<Map<dynamic, dynamic>>? _eventSub;
+  Timer? _cronPollTimer;
+  Timer? _screenStreamTimer;
+  int _idCounter = 0;
+  bool _agentSpeaking = false;
+  String? _pendingCronPrompt;
+  Future<void> _mercuryQueue = Future<void>.value();
+  int _lastExtractedIdx = 0;
+  final Map<String, DateTime> _recentNotifSignatures = {};
+  int _activeScreenKeepCount = 0;
+  bool _sessionScreenKeepHeld = false;
+  final List<Uint8List> _connectingMicBuffer = [];
+  DateTime? _sessionStartAt;
+  bool _stopAfterTurnComplete = false;
+  bool _fullStopRequested = false;
+  Timer? _stopFallbackTimer;
+
+  void _pushScreenKeepOn() {
+    _activeScreenKeepCount++;
+    if (_activeScreenKeepCount == 1) {
+      unawaited(_bridge.setKeepScreenOn(true).catchError((_) {}));
+    }
+  }
+
+  void _popScreenKeepOn() {
+    if (_activeScreenKeepCount > 0) {
+      _activeScreenKeepCount--;
+    }
+    if (_activeScreenKeepCount == 0) {
+      unawaited(_bridge.setKeepScreenOn(false).catchError((_) {}));
+    }
+  }
+
+  void _setSessionScreenKeep(bool hold) {
+    if (hold && !_sessionScreenKeepHeld) {
+      _sessionScreenKeepHeld = true;
+      _pushScreenKeepOn();
+    } else if (!hold && _sessionScreenKeepHeld) {
+      _sessionScreenKeepHeld = false;
+      _popScreenKeepOn();
+    }
+  }
+
+  AgentController() {
+    _toolExecutor = ToolExecutor(
+      bridge: _bridge,
+      shouldSendScreenshots: () => _settings.sendScreenshots,
+      sendVideoFrame: (b64) => _liveClient.sendVideoFrame(b64),
+      getApiKey: () => _settings.apiKey,
+      getTavilyApiKey: () => _settings.tavilyApiKey,
+      onMemoryChanged: refreshMemoryData,
+      onCameraVision: (enabled, facing) =>
+          setCameraVision(enabled, facing: facing),
+      onDelegateBackground: _delegateToMercuryBackground,
+      onRecoverPopup: _recoverBlockingPopup,
+      shouldEnforceBiometricUpi: () => _settings.biometricUpiGate,
+      getPcBridgeConfig: () => {
+        'url': _settings.pcBridgeUrl,
+        'token': _settings.pcBridgeToken,
+      },
+      onAnalyzeScreenVision: _analyzeScreenVision,
+      onRunDailyDigest: runDailyDigest,
+      onStopVoiceSession: _handleStopVoiceSessionTool,
+    );
+    _wireLiveClient();
+    _listenDeviceEvents();
+    _startCronTicker();
+    _init();
+  }
+
+  AgentSettings get settings => _settings;
+  PermissionSnapshot get permissions => _permissions;
+  AgentSessionState get sessionState => _sessionState;
+  bool get isSessionActive =>
+      _sessionState != AgentSessionState.idle &&
+      _sessionState != AgentSessionState.error;
+  bool get isMuted => _muted;
+  double get micAmplitude => _micAmplitude;
+  double get speakerAmplitude => _speakerAmplitude;
+  String? get statusMessage => _statusMessage;
+  String? get lastError => _lastError;
+  List<TranscriptEntry> get transcripts => List.unmodifiable(_transcripts);
+  List<ActionLogEntry> get actions => List.unmodifiable(_actions);
+  List<Map<String, dynamic>> get memories => List.unmodifiable(_memories);
+  List<Map<String, dynamic>> get cronJobs => List.unmodifiable(_cronJobs);
+  List<Map<String, dynamic>> get routines => List.unmodifiable(_routines);
+  List<Map<String, dynamic>> get macros => List.unmodifiable(_macros);
+  List<Map<String, dynamic>> get appUsage => List.unmodifiable(_appUsage);
+  bool get adbPortOpen => _adbPortOpen;
+  bool get adbAuthorized => _adbAuthorized;
+  String? get adbStatusNote => _adbStatusNote;
+  bool get cameraVisionActive => _cameraVisionActive;
+  String get cameraFacing => _cameraFacing;
+  Uint8List? get lastCameraFrame => _lastCameraFrame;
+  bool get isRunningTextTask => _runningTextTask;
+  List<String> get availableModels => _discoveredModels;
+  List<String> get availableInceptionModels => _discoveredInceptionModels;
+  bool get isLoadingModels => _loadingModels;
+  bool get isLoadingInceptionModels => _loadingInceptionModels;
+
+  Future<void> _init() async {
+    await _loadSettings();
+    await _syncNativeMercuryPrefs();
+    await refreshPermissions();
+    bool launchedForWake = false;
+    try {
+      final wakeMap = await _bridge.consumePendingAssistWake();
+      final wake = wakeMap['wake'] == true;
+      final cp = wakeMap['cronPrompt']?.toString();
+      if (cp != null && cp.isNotEmpty) {
+        _pendingCronPrompt = cp;
+      }
+      if (wake && !isSessionActive) {
+        launchedForWake = true;
+        unawaited(startSession());
+      }
+    } catch (_) {}
+    if (!launchedForWake && _settings.keepAliveInBackground) {
+      try {
+        await _bridge.startStandbyService();
+      } catch (_) {}
+    }
+    unawaited(refreshMemoryData());
+    try {
+      final silentCp = await _bridge.consumePendingSilentCron();
+      if (silentCp != null && silentCp.isNotEmpty) {
+        if (_canUseMercury()) {
+          unawaited(runInceptionTask(silentCp));
+        } else {
+          _pendingCronPrompt = silentCp;
+          if (!isSessionActive) {
+            await startSession();
+          }
+        }
+      }
+    } catch (_) {}
+    try {
+      final sharedTxt = await _bridge.consumePendingShare();
+      if (sharedTxt != null && sharedTxt.isNotEmpty) {
+        unawaited(_handleSharedText(sharedTxt));
+      }
+    } catch (_) {}
+    try {
+      final sharedMedia = await _bridge.consumePendingShareImage();
+      if (sharedMedia != null && (sharedMedia['base64'] as String?)?.isNotEmpty == true) {
+        unawaited(_handleSharedImage(
+          sharedMedia['base64'] as String,
+          sharedMedia['caption']?.toString() ?? '',
+        ));
+      }
+    } catch (_) {}
+    try {
+      final digestPending = await _bridge.consumePendingDailyDigest();
+      if (digestPending) {
+        unawaited(runDailyDigest());
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _syncNativeMercuryPrefs() async {
+    try {
+      await _bridge.setMercuryNativePrefs(
+        silentUnlock: _settings.mercurySilentUnlock,
+        showStandbyOverlay: _settings.showFloatingOverlay,
+      );
+      await _bridge.setWakeWordConfig(
+        enabled: _settings.wakeWordEnabled,
+        threshold: _settings.wakeWordThreshold,
+      );
+    } catch (_) {}
+  }
+
+  void _startCronTicker() {
+    _cronPollTimer?.cancel();
+    _cronPollTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
+      if (_cronJobs.any((j) => j['enabled'] == true)) {
+        try {
+          await _bridge.processDueCronJobs();
+        } catch (_) {}
+      }
+    });
+  }
+
+  Future<void> _loadSettings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_prefsSettingsKey);
+      if (raw != null && raw.isNotEmpty) {
+        _settings = AgentSettings.fromJsonString(raw);
+        if (!_discoveredModels.contains(_settings.modelId)) {
+          _discoveredModels = [_settings.modelId, ..._discoveredModels];
+        }
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> updateSettings(AgentSettings updated) async {
+    _settings = updated;
+    if (!_discoveredModels.contains(updated.modelId)) {
+      _discoveredModels = [updated.modelId, ..._discoveredModels];
+    }
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _prefsSettingsKey,
+        jsonEncode(updated.toJson()),
+      );
+    } catch (_) {}
+    await _syncNativeMercuryPrefs();
+    if (isSessionActive) {
+      await _bridge.setSpeakerphone(updated.speakerphone);
+      _syncScreenStreamTimer();
+    } else {
+      try {
+        if (updated.keepAliveInBackground) {
+          await _bridge.startStandbyService();
+        } else {
+          await _bridge.stopService();
+        }
+      } catch (_) {}
+    }
+  }
+
+  Future<void> refreshPermissions() async {
+    try {
+      _permissions = await _bridge.getPermissions();
+      final adb = await _bridge.getAdbStatus();
+      _adbPortOpen = adb['portOpen'] == true;
+      _adbAuthorized = adb['authorized'] == true;
+      _adbStatusNote = adb['error']?.toString();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<Map<String, dynamic>> connectLocalAdb() async {
+    final res = await _bridge.connectLocalAdb();
+    await refreshPermissions();
+    return res;
+  }
+
+  Future<Map<String, dynamic>> grantSelfDeepPermissions() async {
+    final res = await _bridge.grantSelfDeepPermissions();
+    await refreshPermissions();
+    return res;
+  }
+
+  Future<void> requestRuntimePermissions() async {
+    _permissions = await _bridge.requestRuntimePermissions();
+    await _syncNativeMercuryPrefs();
+    notifyListeners();
+  }
+
+  Future<void> openPermissionSettings(String type) async {
+    await _bridge.openPermissionSettings(type);
+  }
+
+  Future<void> requestDefaultAssistantRole() async {
+    await _bridge.requestDefaultAssistantRole();
+    await refreshPermissions();
+  }
+
+  Future<void> fetchInceptionModels() async {
+    if (_settings.inceptionApiKey.trim().isEmpty) return;
+    _loadingInceptionModels = true;
+    notifyListeners();
+    try {
+      final found =
+          await InceptionClient.fetchModels(_settings.inceptionApiKey);
+      _discoveredInceptionModels = found;
+      if (!found.contains(_settings.inceptionModelId) && found.isNotEmpty) {
+        final preferred = found.firstWhere(
+          (m) => m.contains('mercury-3') || m.contains('mercury'),
+          orElse: () => found.first,
+        );
+        await updateSettings(_settings.copyWith(inceptionModelId: preferred));
+      }
+      _lastError = null;
+    } catch (e) {
+      _lastError = e.toString();
+    } finally {
+      _loadingInceptionModels = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> fetchLiveModels() async {
+    if (_settings.apiKey.trim().isEmpty) return;
+    _loadingModels = true;
+    notifyListeners();
+    try {
+      final found = await GeminiLiveClient.fetchLiveModels(_settings.apiKey);
+      _discoveredModels = found;
+      if (!found.contains(_settings.modelId) && found.isNotEmpty) {
+        // Keep user selection if valid or pick first native-audio model
+        final preferred = found.firstWhere(
+          (m) => m.contains('native-audio') || m.contains('live'),
+          orElse: () => found.first,
+        );
+        await updateSettings(_settings.copyWith(modelId: preferred));
+      }
+      _lastError = null;
+    } catch (e) {
+      _lastError = e.toString();
+    } finally {
+      _loadingModels = false;
+      notifyListeners();
+    }
+  }
+
+  void _wireLiveClient() {
+    _liveClient.onSetupComplete = () async {
+      _sessionState = AgentSessionState.listening;
+      _statusMessage = 'Listening — speak naturally';
+      _addSystemMessage('Connected to Gemini Live (${_settings.modelId}).');
+      if (_connectingMicBuffer.isNotEmpty) {
+        final buffered = List<Uint8List>.from(_connectingMicBuffer);
+        _connectingMicBuffer.clear();
+        for (final chunk in buffered) {
+          _liveClient.sendAudioChunk(chunk);
+        }
+      }
+      await _updateServiceHud('Rose • Listening', 'listening');
+      notifyListeners();
+
+      if (_settings.sendScreenshots && _permissions.accessibility) {
+        final shot = await _bridge.captureScreenshot(maxWidth: 720, quality: 55);
+        if (shot['ok'] == true && shot['base64'] is String) {
+          await _liveClient.sendVideoFrame(shot['base64'] as String);
+        }
+      }
+      _syncScreenStreamTimer();
+
+      if (_pendingCronPrompt != null && _pendingCronPrompt!.isNotEmpty) {
+        final cp = _pendingCronPrompt!;
+        _pendingCronPrompt = null;
+        _liveClient.sendTextPrompt(cp);
+      }
+    };
+
+    _liveClient.onAudioOut = (pcm24k) {
+      if (!_agentSpeaking) {
+        _agentSpeaking = true;
+        if (_sessionState != AgentSessionState.acting) {
+          _sessionState = AgentSessionState.speaking;
+          _statusMessage = 'Rose is speaking...';
+          _updateServiceHud('Rose • Speaking', 'speaking');
+          notifyListeners();
+        }
+      }
+      _bridge.playAudioChunk(pcm24k);
+    };
+
+    _liveClient.onInputTranscript = (text, finished) {
+      _upsertTranscript(TranscriptSpeaker.user, text, finished);
+      if (finished && isSessionActive && _isSelfDismissPhrase(text)) {
+        _scheduleSelfStop(fullShutdown: false, delayMs: 2400);
+      }
+    };
+
+    _liveClient.onOutputTranscript = (text, finished) {
+      _upsertTranscript(TranscriptSpeaker.agent, text, finished);
+    };
+
+    _liveClient.onInterrupted = () {
+      _connectingMicBuffer.clear();
+    _agentSpeaking = false;
+      _bridge.flushAudio();
+      _finalizePartialTranscripts();
+      if (_sessionState != AgentSessionState.acting) {
+        _sessionState = AgentSessionState.listening;
+        _statusMessage = 'Listening...';
+        _updateServiceHud('Rose • Listening', 'listening');
+      }
+      notifyListeners();
+    };
+
+    _liveClient.onTurnComplete = () {
+      _connectingMicBuffer.clear();
+    _agentSpeaking = false;
+      _finalizePartialTranscripts();
+      if (_stopAfterTurnComplete && isSessionActive) {
+        final full = _fullStopRequested;
+        _stopAfterTurnComplete = false;
+        _fullStopRequested = false;
+        _stopFallbackTimer?.cancel();
+        _stopFallbackTimer = null;
+        unawaited(
+          Future.delayed(const Duration(milliseconds: 400), () async {
+            if (isSessionActive) {
+              await _performSelfStop(full);
+            }
+          }),
+        );
+      } else if (_sessionState != AgentSessionState.acting && isSessionActive) {
+        _sessionState = AgentSessionState.listening;
+        _statusMessage = 'Listening...';
+        _updateServiceHud('Rose • Listening', 'listening');
+      }
+      notifyListeners();
+    };
+
+    _liveClient.onToolCall = (name, args) async {
+      _sessionState = AgentSessionState.acting;
+      final summary = _summarizeArgs(args);
+      _statusMessage = 'Running $name...';
+      _updateServiceHud('Action: $name', 'acting');
+
+      final action = ActionLogEntry(
+        id: 'act_${++_idCounter}',
+        toolName: name,
+        argsSummary: summary,
+        timestamp: DateTime.now(),
+      );
+      _actions.insert(0, action);
+      notifyListeners();
+
+      if (_shouldCaptureUiThumb(name)) {
+        action.beforeShot = await _captureUiThumb();
+      }
+      final result = await _toolExecutor.execute(name, args);
+      if (result['ok'] == true && _shouldCaptureUiThumb(name)) {
+        action.afterShot = await _captureUiThumb();
+      }
+      action.status =
+          result['ok'] == true ? ActionStatus.success : ActionStatus.failed;
+      action.resultSummary = _summarizeResult(result);
+
+      if (isSessionActive) {
+        _sessionState = _agentSpeaking
+            ? AgentSessionState.speaking
+            : AgentSessionState.listening;
+        _statusMessage =
+            _agentSpeaking ? 'Rose is speaking...' : 'Listening...';
+        _updateServiceHud(
+          _agentSpeaking ? 'Rose • Speaking' : 'Rose • Listening',
+          _agentSpeaking ? 'speaking' : 'listening',
+        );
+      }
+      notifyListeners();
+      return result;
+    };
+
+    _liveClient.onError = (msg) {
+      _lastError = msg;
+      _addSystemMessage('Error: $msg');
+      notifyListeners();
+    };
+
+    _liveClient.onDisconnected = () {
+      if (_sessionState != AgentSessionState.idle) {
+        stopSession(silent: true);
+      }
+    };
+  }
+
+  void _listenDeviceEvents() {
+    _eventSub = _bridge.deviceEvents.listen((event) {
+      final type = event['type'];
+      if (type == 'amplitude') {
+        _micAmplitude = ((event['mic'] as num?) ?? 0).toDouble();
+        _speakerAmplitude = ((event['speaker'] as num?) ?? 0).toDouble();
+        notifyListeners();
+      } else if (type == 'accessibility_status') {
+        refreshPermissions();
+      } else if (type == 'assist_wake') {
+        final cp = event['cronPrompt']?.toString();
+        if (cp != null && cp.isNotEmpty) {
+          _pendingCronPrompt = cp;
+        }
+        if (!isSessionActive) {
+          startSession();
+        } else if (cp != null && cp.isNotEmpty) {
+          _pendingCronPrompt = null;
+          _liveClient.sendTextPrompt(cp);
+        }
+      } else if (type == 'reminder_triggered') {
+        final title = event['title']?.toString() ?? 'Reminder';
+        final instr = event['instruction']?.toString() ?? '';
+        final autoExec = event['autoExecute'] == true;
+        final directHandled = event['directHandled'] == true;
+        final queuedForUnlock = event['queuedForUnlock'] == true;
+        _addSystemMessage(
+          directHandled
+              ? 'Auto-Executed: $title — $instr'
+              : (queuedForUnlock
+                  ? 'Queued (Unlock needed): $title — $instr'
+                  : 'Reminder: $title — $instr'),
+        );
+        refreshMemoryData();
+        if (isSessionActive) {
+          final prompt = directHandled
+              ? '[SCHEDULED TASK COMPLETED: $title] Briefly confirm to the user that "$instr" has just been executed.'
+              : (queuedForUnlock
+                  ? '[REMINDER SCREEN WOKEN - LOCKED] Tell the user briefly by voice that screen is ON and they should unlock the phone so "$instr" runs immediately.'
+                  : (autoExec
+                      ? '[SCHEDULED CRON TRIGGERED: $title] Execute this task immediately using your tools: $instr'
+                      : '[REMINDER DUE: $title] Tell the user clearly by voice: $instr'));
+          _liveClient.sendTextPrompt(prompt);
+        } else if (autoExec &&
+            !directHandled &&
+            !queuedForUnlock &&
+            _settings.useInceptionForNonVoice &&
+            _settings.inceptionApiKey.trim().isNotEmpty) {
+          runInceptionTask(
+            '[SCHEDULED BACKGROUND CRON: $title] Execute this task now using tools: $instr',
+          );
+        }
+        notifyListeners();
+      } else if (type == 'stop_requested') {
+        stopSession();
+      } else if (type == 'wake_word_triggered') {
+        final score = ((event['score'] as num?) ?? 0).toDouble();
+        _addSystemMessage(
+          'Wake Word "Hey Rose" detected (${score.toStringAsFixed(2)})',
+        );
+        if (!isSessionActive) {
+          unawaited(startSession());
+        }
+        notifyListeners();
+      } else if (type == 'silent_cron_wake') {
+        final cp = event['cronPrompt']?.toString() ?? '';
+        if (cp.isNotEmpty) {
+          if (_canUseMercury()) {
+            unawaited(runInceptionTask(cp));
+          } else if (!isSessionActive) {
+            _pendingCronPrompt = cp;
+            startSession();
+          } else {
+            _liveClient.sendTextPrompt(cp);
+          }
+        }
+      } else if (type == 'share_received') {
+        final shared = event['text']?.toString() ?? '';
+        if (shared.trim().isNotEmpty) {
+          unawaited(_handleSharedText(shared));
+        }
+      } else if (type == 'share_image_received') {
+        final b64 = event['base64']?.toString() ?? '';
+        final cap = event['caption']?.toString() ?? '';
+        if (b64.isNotEmpty) {
+          unawaited(_handleSharedImage(b64, cap));
+        }
+      } else if (type == 'daily_digest_requested') {
+        unawaited(runDailyDigest());
+      } else if (type == 'routine_triggered') {
+        final title = event['title']?.toString() ?? 'Smart Routine';
+        final instr = event['instruction']?.toString() ?? '';
+        final extraApp = event['matchedApp']?.toString();
+        final mins = event['minutesToday'];
+        final detail = extraApp != null
+            ? ' ($extraApp: ${mins ?? 0}m today)'
+            : '';
+        _addSystemMessage('Routine Triggered: $title$detail — $instr');
+        refreshMemoryData();
+        if (isSessionActive) {
+          _liveClient.sendTextPrompt(
+            '[SMART ROUTINE TRIGGERED: $title$detail] Execute this routine automatically using tools: $instr',
+          );
+        } else if (_canUseMercury()) {
+          unawaited(runInceptionTask(
+            '[SMART ROUTINE TRIGGERED: $title$detail] Execute this routine right now using tools: $instr',
+          ));
+        }
+        notifyListeners();
+      } else if (type == 'overlay_prompt') {
+        final prompt = event['prompt']?.toString() ?? '';
+        if (prompt.trim().isNotEmpty) {
+          unawaited(_handleOverlayPrompt(prompt));
+        }
+      } else if (type == 'notification_posted') {
+        unawaited(_handleIncomingNotification(Map<String, dynamic>.from(event)));
+      }
+    });
+  }
+
+  Future<void> startSession() async {
+    if (isSessionActive) return;
+    _lastError = null;
+
+    if (_settings.apiKey.trim().isEmpty) {
+      _lastError = 'Please add your Gemini API Key in Settings first.';
+      _sessionState = AgentSessionState.error;
+      notifyListeners();
+      return;
+    }
+
+    if (!_permissions.microphone) {
+      await refreshPermissions();
+      if (!_permissions.microphone) {
+        await requestRuntimePermissions();
+        if (!_permissions.microphone) {
+          _lastError = 'Microphone permission is required for voice-to-voice.';
+          _sessionState = AgentSessionState.error;
+          notifyListeners();
+          return;
+        }
+      }
+    }
+
+    _sessionState = AgentSessionState.connecting;
+    _statusMessage = 'Connecting to Gemini Live...';
+    _connectingMicBuffer.clear();
+    _sessionStartAt = DateTime.now();
+    _setSessionScreenKeep(true);
+    notifyListeners();
+
+    try {
+      await _bridge.startOrUpdateService(
+        statusText: 'Rose • Connecting...',
+        state: 'connecting',
+        showOverlay: _settings.showFloatingOverlay,
+      );
+
+      await _micSub?.cancel();
+      _micSub = _bridge.micAudioStream.listen((pcmBytes) {
+        if (_liveClient.isConnected) {
+          _liveClient.sendAudioChunk(pcmBytes);
+        } else if (_sessionState == AgentSessionState.connecting) {
+          final started = _sessionStartAt;
+          if (started != null &&
+              DateTime.now().difference(started).inMilliseconds >= 220) {
+            if (_connectingMicBuffer.length >= 25) {
+              _connectingMicBuffer.removeAt(0);
+            }
+            _connectingMicBuffer.add(pcmBytes);
+          }
+        }
+      });
+
+      final audioFuture =
+          _bridge.startAudio(speakerphone: _settings.speakerphone);
+      String memCtx = '';
+      try {
+        memCtx = await _bridge.getMemoryContextSnapshot();
+      } catch (_) {}
+      final connectFuture = _liveClient.connect(_settings, memoryContext: memCtx);
+
+      final audioOk = await audioFuture;
+      if (!audioOk) {
+        throw Exception('Failed to initialize microphone AudioRecord.');
+      }
+      await connectFuture;
+    } catch (e) {
+      _connectingMicBuffer.clear();
+      _lastError = e.toString();
+      _sessionState = AgentSessionState.error;
+      _statusMessage = 'Connection failed';
+      _setSessionScreenKeep(false);
+      await _liveClient.disconnect();
+      await _bridge.stopAudio();
+      if (_settings.keepAliveInBackground) {
+        await _bridge.startStandbyService();
+      } else {
+        await _bridge.stopService();
+      }
+      await _micSub?.cancel();
+      _micSub = null;
+      notifyListeners();
+    }
+  }
+
+  bool _isSelfDismissPhrase(String raw) {
+    final norm = raw
+        .toLowerCase()
+        .replaceAll(RegExp(r"[^\w\s]"), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (norm.isEmpty) return false;
+    const phrases = {
+      'bye',
+      'by',
+      'byy',
+      'bye rose',
+      'by rose',
+      'byy rose',
+      'ok bye',
+      'okay bye',
+      'good bye',
+      'goodbye',
+      'goodbye rose',
+      'khud ko band karo',
+      'khud ko band kar',
+      'khud ko band kar lo',
+      'apne aap ko band karo',
+      'apne aap ko band kar lo',
+      'band ho ja',
+      'band ho jao',
+      'rose band ho ja',
+      'rose band ho jao',
+      'sunna band karo',
+      'sunna band kar',
+      'stop listening',
+      'rose stop listening',
+      'rose stop',
+      'stop rose',
+    };
+    return phrases.contains(norm);
+  }
+
+  void _scheduleSelfStop({required bool fullShutdown, required int delayMs}) {
+    _stopAfterTurnComplete = true;
+    _fullStopRequested = fullShutdown;
+    _stopFallbackTimer?.cancel();
+    _stopFallbackTimer = Timer(Duration(milliseconds: delayMs), () {
+      if (isSessionActive) {
+        unawaited(_performSelfStop(fullShutdown));
+      }
+    });
+  }
+
+  Future<Map<String, dynamic>> _handleStopVoiceSessionTool(
+    bool fullShutdown,
+    bool farewell,
+  ) async {
+    _scheduleSelfStop(
+      fullShutdown: fullShutdown,
+      delayMs: farewell ? 2400 : 250,
+    );
+    return {
+      'ok': true,
+      'stopping': true,
+      'fullShutdown': fullShutdown,
+      'standbyWakeWordActive': !fullShutdown && _settings.wakeWordEnabled,
+    };
+  }
+
+  Future<void> _performSelfStop(bool fullShutdown) async {
+    _stopAfterTurnComplete = false;
+    _fullStopRequested = false;
+    _stopFallbackTimer?.cancel();
+    _stopFallbackTimer = null;
+    await stopSession(silent: true);
+    if (fullShutdown) {
+      try {
+        await _bridge.stopService();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> stopSession({bool silent = false}) async {
+    _stopAfterTurnComplete = false;
+    _fullStopRequested = false;
+    _stopFallbackTimer?.cancel();
+    _stopFallbackTimer = null;
+    _connectingMicBuffer.clear();
+    _agentSpeaking = false;
+    _micAmplitude = 0.0;
+    _speakerAmplitude = 0.0;
+    _screenStreamTimer?.cancel();
+    _screenStreamTimer = null;
+    if (_cameraVisionActive) {
+      await setCameraVision(false);
+    }
+    await _micSub?.cancel();
+    _micSub = null;
+    await _liveClient.disconnect();
+    await _bridge.stopAudio();
+    _setSessionScreenKeep(false);
+    if (_settings.keepAliveInBackground) {
+      await _bridge.startStandbyService();
+    } else {
+      await _bridge.stopService();
+    }
+    _sessionState = AgentSessionState.idle;
+    _statusMessage = silent ? 'Session ended' : 'Ready';
+    notifyListeners();
+    if (_settings.mercuryAutoMemory && _canUseMercury()) {
+      unawaited(_scheduleAutoMemoryExtraction());
+    }
+  }
+
+  void _syncScreenStreamTimer() {
+    _screenStreamTimer?.cancel();
+    _screenStreamTimer = null;
+    if (!isSessionActive ||
+        !_settings.continuousScreenStream ||
+        _cameraVisionActive) {
+      return;
+    }
+    _screenStreamTimer = Timer.periodic(const Duration(milliseconds: 1800),
+        (_) async {
+      if (_capturingScreen ||
+          !_liveClient.isConnected ||
+          _cameraVisionActive ||
+          !_settings.continuousScreenStream) {
+        return;
+      }
+      _capturingScreen = true;
+      try {
+        final shot =
+            await _bridge.captureScreenshot(maxWidth: 640, quality: 50);
+        if (shot['ok'] == true && shot['base64'] is String) {
+          await _liveClient.sendVideoFrame(shot['base64'] as String);
+        }
+      } catch (_) {
+      } finally {
+        _capturingScreen = false;
+      }
+    });
+  }
+
+  Future<Map<String, dynamic>> setCameraVision(
+    bool enabled, {
+    String facing = 'back',
+  }) async {
+    if (!enabled) {
+      _cameraVisionActive = false;
+      _lastCameraFrame = null;
+      await _cameraSub?.cancel();
+      _cameraSub = null;
+      try {
+        await _bridge.stopCameraVision();
+      } catch (_) {}
+      _syncScreenStreamTimer();
+      notifyListeners();
+      return {'ok': true, 'cameraVision': false};
+    }
+
+    await refreshPermissions();
+    if (!_permissions.camera) {
+      await requestRuntimePermissions();
+      if (!_permissions.camera) {
+        return {
+          'ok': false,
+          'error': 'Camera permission not granted. Grant Camera in Permissions tab.'
+        };
+      }
+    }
+
+    _cameraFacing = facing;
+    await _cameraSub?.cancel();
+    _cameraSub = _bridge.cameraFrameStream.listen((jpegBytes) {
+      if (jpegBytes.isEmpty) return;
+      _lastCameraFrame = jpegBytes;
+      if (_liveClient.isConnected) {
+        _liveClient.sendVideoFrame(base64Encode(jpegBytes));
+      }
+      notifyListeners();
+    });
+
+    final res = await _bridge.startCameraVision(facing: facing);
+    if (res['ok'] == true) {
+      _cameraVisionActive = true;
+      _syncScreenStreamTimer();
+      notifyListeners();
+      return {'ok': true, 'cameraVision': true, 'facing': facing};
+    } else {
+      _cameraVisionActive = false;
+      await _cameraSub?.cancel();
+      _cameraSub = null;
+      notifyListeners();
+      return res;
+    }
+  }
+
+  Future<void> switchCameraFacing() async {
+    final next = _cameraFacing == 'back' ? 'front' : 'back';
+    if (_cameraVisionActive) {
+      await setCameraVision(true, facing: next);
+    } else {
+      _cameraFacing = next;
+      notifyListeners();
+    }
+  }
+
+  Future<void> moveToBackground() async {
+    try {
+      await _bridge.moveToBackground();
+    } catch (_) {}
+  }
+
+  Future<void> toggleMute() async {
+    _muted = !_muted;
+    await _bridge.setMuted(_muted);
+    notifyListeners();
+  }
+
+  void sendTextCommand(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+
+    if (isSessionActive) {
+      _transcripts.add(
+        TranscriptEntry(
+          id: 't_${++_idCounter}',
+          speaker: TranscriptSpeaker.user,
+          text: trimmed,
+          timestamp: DateTime.now(),
+          isPartial: false,
+        ),
+      );
+      _liveClient.sendTextPrompt(trimmed);
+      notifyListeners();
+      return;
+    }
+
+    runInceptionTask(trimmed);
+  }
+
+  bool _canUseMercury() =>
+      _settings.useInceptionForNonVoice &&
+      _settings.inceptionApiKey.trim().isNotEmpty;
+
+  Future<T> _enqueueMercury<T>(Future<T> Function() work) {
+    final completer = Completer<T>();
+    _mercuryQueue = _mercuryQueue.catchError((_) {}).then((_) async {
+      try {
+        final res = await work();
+        completer.complete(res);
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    });
+    return completer.future;
+  }
+
+  Future<String> _runMercuryTracked({
+    required String prompt,
+    String tag = 'Mercury',
+    int maxSteps = 22,
+    String? customSystemPrompt,
+    Set<String>? allowedTools,
+    List<Map<String, dynamic>>? priorHistory,
+    String? reasoningEffort,
+    bool skipPopupRecovery = false,
+    bool keepScreenAwake = true,
+  }) async {
+    if (keepScreenAwake) {
+      _pushScreenKeepOn();
+    }
+    try {
+      String memCtx = '';
+      try {
+        memCtx = await _bridge.getMemoryContextSnapshot();
+      } catch (_) {}
+
+      return await _inceptionClient.runAgentTask(
+        settings: _settings,
+        userPrompt: prompt,
+        memoryContext: memCtx,
+        priorHistory: priorHistory,
+        maxSteps: maxSteps,
+        customSystemPrompt: customSystemPrompt,
+        allowedToolNames: allowedTools,
+        reasoningEffort: reasoningEffort,
+        onToolCall: (name, args) async {
+          final action = ActionLogEntry(
+            id: 'act_${++_idCounter}',
+            toolName: '$name ($tag)',
+            argsSummary: _summarizeArgs(args),
+            timestamp: DateTime.now(),
+          );
+          _actions.insert(0, action);
+          if (!isSessionActive) {
+            _statusMessage = '$tag running $name...';
+          }
+          notifyListeners();
+
+          final effectiveArgs = skipPopupRecovery
+              ? {...args, '_skipRecovery': true}
+              : args;
+          if (!skipPopupRecovery && _shouldCaptureUiThumb(name)) {
+            action.beforeShot = await _captureUiThumb();
+          }
+          final result = await _toolExecutor.execute(name, effectiveArgs);
+          if (!skipPopupRecovery && result['ok'] == true && _shouldCaptureUiThumb(name)) {
+            action.afterShot = await _captureUiThumb();
+          }
+          action.status = result['ok'] == true
+              ? ActionStatus.success
+              : ActionStatus.failed;
+          action.resultSummary = _summarizeResult(result);
+          notifyListeners();
+          return result;
+        },
+      );
+    } finally {
+      if (keepScreenAwake) {
+        _popScreenKeepOn();
+      }
+    }
+  }
+
+  Future<void> runInceptionTask(String prompt) async {
+    final trimmed = prompt.trim();
+    if (trimmed.isEmpty) return;
+
+    _transcripts.add(
+      TranscriptEntry(
+        id: 't_${++_idCounter}',
+        speaker: TranscriptSpeaker.user,
+        text: trimmed,
+        timestamp: DateTime.now(),
+        isPartial: false,
+      ),
+    );
+
+    if (!_canUseMercury()) {
+      _addSystemMessage(
+        'Voice OFF hai — Settings mein Inception Labs API Key add karein (ya Orb tap karke Gemini Voice start karein).',
+      );
+      notifyListeners();
+      return;
+    }
+
+    await _enqueueMercury(() async {
+      _runningTextTask = true;
+      if (!isSessionActive) {
+        _sessionState = AgentSessionState.acting;
+      }
+      _statusMessage = 'Mercury (${_settings.inceptionModelId}) running...';
+      notifyListeners();
+
+      try {
+        final historySlice = _textHistory.length > 8
+            ? _textHistory.sublist(_textHistory.length - 8)
+            : List<Map<String, dynamic>>.from(_textHistory);
+
+        final reply = await _runMercuryTracked(
+          prompt: trimmed,
+          tag: 'Mercury',
+          priorHistory: historySlice,
+        );
+
+        _textHistory.add({'role': 'user', 'content': trimmed});
+        _textHistory.add({'role': 'assistant', 'content': reply});
+
+        _transcripts.add(
+          TranscriptEntry(
+            id: 't_${++_idCounter}',
+            speaker: TranscriptSpeaker.agent,
+            text: reply,
+            timestamp: DateTime.now(),
+          ),
+        );
+        _lastError = null;
+        if (_settings.mercuryAutoMemory && _transcripts.length - _lastExtractedIdx >= 4) {
+          unawaited(_scheduleAutoMemoryExtraction());
+        }
+      } catch (e) {
+        _lastError = e.toString();
+        _addSystemMessage('Mercury error: $e');
+      } finally {
+        _runningTextTask = false;
+        if (!isSessionActive || _sessionState == AgentSessionState.acting) {
+          _sessionState = AgentSessionState.idle;
+          _statusMessage = 'Ready';
+        }
+        notifyListeners();
+      }
+    });
+  }
+
+  Future<void> _handleOverlayPrompt(String prompt) async {
+    final trimmed = prompt.trim();
+    if (trimmed.isEmpty) return;
+    if (!_canUseMercury()) {
+      if (isSessionActive) {
+        sendTextCommand(trimmed);
+        await _bridge.showOverlayResult('Sent to active Gemini Voice session.');
+      } else {
+        await _bridge.showOverlayResult(
+          'Inception API Key missing. Settings mein add karein.',
+        );
+      }
+      return;
+    }
+
+    _transcripts.add(
+      TranscriptEntry(
+        id: 't_${++_idCounter}',
+        speaker: TranscriptSpeaker.user,
+        text: '[Overlay AI] $trimmed',
+        timestamp: DateTime.now(),
+      ),
+    );
+    notifyListeners();
+
+    await _enqueueMercury(() async {
+      try {
+        final reply = await _runMercuryTracked(
+          prompt:
+              '[FLOATING OVERLAY QUICK COMMAND over current foreground app]\nUser request: $trimmed\nFirst inspect the foreground screen with `get_screen_state`. If Accessibility elements are empty, sparse, or show an image/video/reel/PDF/game, ALSO call `analyze_screen_with_vision` so you can read the pixels directly! Execute any requested action and return a crisp answer for the overlay popup.',
+          tag: 'Overlay AI',
+          maxSteps: 8,
+        );
+        _transcripts.add(
+          TranscriptEntry(
+            id: 't_${++_idCounter}',
+            speaker: TranscriptSpeaker.agent,
+            text: reply,
+            timestamp: DateTime.now(),
+          ),
+        );
+        await _bridge.showOverlayResult(reply);
+      } catch (e) {
+        await _bridge.showOverlayResult('Error: $e');
+      }
+      notifyListeners();
+    });
+  }
+
+  Future<void> _handleSharedText(String shared) async {
+    final trimmed = shared.trim();
+    if (trimmed.isEmpty) return;
+    _addSystemMessage('Shared to Rose (${trimmed.length} chars)');
+    notifyListeners();
+
+    if (_canUseMercury()) {
+      await runInceptionTask(
+        '[SHARED CONTENT FROM ANDROID SHARE MENU]\n$trimmed\n\nAnalyze what the user shared. Summarize key details concisely; if it contains a clear date/task/note/reminder or actionable URL, save it to memory or offer next action clearly (without fake completion claims).',
+      );
+    } else if (isSessionActive) {
+      _liveClient.sendTextPrompt(
+        '[SHARED CONTENT BY USER]: $trimmed',
+      );
+    }
+  }
+
+  bool _shouldCaptureUiThumb(String toolName) {
+    if (!_settings.captureActionTimeline || !_permissions.accessibility) {
+      return false;
+    }
+    return toolName == 'open_app' ||
+        toolName == 'tap_element' ||
+        toolName == 'tap_coordinates' ||
+        toolName == 'type_text' ||
+        toolName == 'swipe_coordinates';
+  }
+
+  Future<Uint8List?> _captureUiThumb() async {
+    try {
+      final shot = await _bridge.captureScreenshot(maxWidth: 360, quality: 45);
+      final b64 = shot['base64']?.toString();
+      if (shot['ok'] == true && b64 != null && b64.isNotEmpty) {
+        return base64Decode(b64);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<Map<String, dynamic>> _analyzeScreenVision(String prompt) async {
+    if (_settings.apiKey.trim().isEmpty) {
+      return {
+        'ok': false,
+        'error': 'Gemini API Key required in Settings for multimodal image/OCR vision.'
+      };
+    }
+    final shot = await _bridge.captureScreenshot(maxWidth: 960, quality: 72);
+    if (shot['ok'] != true || shot['base64'] is! String) {
+      return {'ok': false, 'error': shot['error'] ?? 'Screenshot capture failed'};
+    }
+    try {
+      final txt = await VisionHelper.analyzeImage(
+        geminiApiKey: _settings.apiKey,
+        base64Jpeg: shot['base64'] as String,
+        prompt: prompt,
+      );
+      return {'ok': true, 'visionText': txt};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
+
+  Future<void> _handleSharedImage(String base64Jpeg, String caption) async {
+    _transcripts.add(
+      TranscriptEntry(
+        id: 't_${++_idCounter}',
+        speaker: TranscriptSpeaker.user,
+        text: caption.isNotEmpty
+            ? '[Shared Image/PDF] $caption'
+            : '[Shared Image/PDF to Rose]',
+        timestamp: DateTime.now(),
+      ),
+    );
+    if (_settings.apiKey.trim().isEmpty) {
+      _addSystemMessage(
+        'Image/PDF analyze karne ke liye Settings mein Gemini API key add karein.',
+      );
+      notifyListeners();
+      return;
+    }
+
+    _runningTextTask = true;
+    _statusMessage = 'Analyzing shared image/PDF...';
+    _pushScreenKeepOn();
+    notifyListeners();
+    try {
+      final analysis = await VisionHelper.analyzeImage(
+        geminiApiKey: _settings.apiKey,
+        base64Jpeg: base64Jpeg,
+        prompt: caption.isNotEmpty
+            ? 'User shared this image/PDF with caption "$caption". Respond in ${_settings.languageMode}: answer, extract important text/numbers/dates/bills, and explain concisely.'
+            : 'Analyze this shared image/PDF in ${_settings.languageMode}: extract key text, errors, bills/dates, or action items concisely.',
+      );
+      _transcripts.add(
+        TranscriptEntry(
+          id: 't_${++_idCounter}',
+          speaker: TranscriptSpeaker.agent,
+          text: analysis,
+          timestamp: DateTime.now(),
+        ),
+      );
+      if (_canUseMercury()) {
+        unawaited(
+          _enqueueMercury(() async {
+            try {
+              await _runMercuryTracked(
+                tag: 'Share Auto-Save',
+                maxSteps: 3,
+                allowedTools: const {
+                  'save_memory',
+                  'create_reminder_or_cron',
+                },
+                customSystemPrompt:
+                    'If this analyzed image/PDF contains an important due date, bill amount, receipt, exam/meeting date, or useful reference note, save a concise note with `save_memory` or schedule a reminder with `create_reminder_or_cron`. Otherwise do nothing.',
+                prompt: analysis,
+              );
+              await refreshMemoryData();
+            } catch (_) {}
+          }),
+        );
+      }
+    } catch (e) {
+      _addSystemMessage('Vision analysis error: $e');
+    } finally {
+      _popScreenKeepOn();
+      _runningTextTask = false;
+      _statusMessage = 'Ready';
+      notifyListeners();
+    }
+  }
+
+  Future<Map<String, dynamic>> runDailyDigest() async {
+    _addSystemMessage('Generating Daily Digest...');
+    notifyListeners();
+    try {
+      final notifs = await _bridge.getNotifications(limit: 25);
+      final usage = await _bridge.getAppUsageStats(limit: 10);
+      await refreshMemoryData();
+
+      final digestData = jsonEncode({
+        'notifications': (notifs['notifications'] as List?)?.take(12).toList() ?? [],
+        'screenTimeTopApps': (usage['apps'] as List?) ?? [],
+        'enabledReminders': _cronJobs.where((j) => j['enabled'] == true).toList(),
+        'enabledRoutines': _routines.where((r) => r['enabled'] == true).length,
+      });
+
+      String summary;
+      if (_canUseMercury()) {
+        summary = await _enqueueMercury(() async {
+          return _runMercuryTracked(
+            tag: 'Daily Digest',
+            maxSteps: 2,
+            allowedTools: const {},
+            customSystemPrompt:
+                'Summarize the user\'s Daily Digest concisely in ${_settings.languageMode} (bullet points): 1) Important unread notifications, 2) Top screen-time apps today, 3) Upcoming reminders/routines, 4) One helpful focus tip. Keep it under 120 words.',
+            prompt: digestData,
+          );
+        });
+      } else {
+        final notifCount = ((notifs['notifications'] as List?) ?? []).length;
+        final apps = (usage['apps'] as List?) ?? [];
+        final topApp = apps.isNotEmpty
+            ? '${apps.first['appName']} (${apps.first['minutesToday']}m)'
+            : 'N/A';
+        final dueRem = _cronJobs.where((j) => j['enabled'] == true).length;
+        summary =
+            'Unread notifications: $notifCount • Top app today: $topApp • Active reminders: $dueRem';
+      }
+
+      _transcripts.add(
+        TranscriptEntry(
+          id: 't_${++_idCounter}',
+          speaker: TranscriptSpeaker.agent,
+          text: 'Daily Digest:\n$summary',
+          timestamp: DateTime.now(),
+        ),
+      );
+      await _bridge.showDigestNotification('Rose Daily Digest', summary);
+      notifyListeners();
+      return {'ok': true, 'digest': summary};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
+
+  Future<void> _handleIncomingNotification(Map<String, dynamic> notif) async {
+    if (!_settings.mercuryAutoNotifications || !_canUseMercury()) return;
+
+    final key = notif['key']?.toString() ?? '';
+    final appName = notif['appName']?.toString() ?? 'App';
+    final title = notif['title']?.toString() ?? '';
+    final text = notif['text']?.toString() ?? '';
+    final canReply = notif['canReply'] == true;
+    if (title.isEmpty && text.isEmpty) return;
+
+    final sig = '$key|$title|$text';
+    final now = DateTime.now();
+    final prev = _recentNotifSignatures[sig];
+    if (prev != null && now.difference(prev).inSeconds < 60) return;
+    _recentNotifSignatures[sig] = now;
+    if (_recentNotifSignatures.length > 50) {
+      _recentNotifSignatures.remove(_recentNotifSignatures.keys.first);
+    }
+
+    await _enqueueMercury(() async {
+      try {
+        final reply = await _runMercuryTracked(
+          tag: 'Notif AI',
+          maxSteps: 4,
+          reasoningEffort: 'low',
+          allowedTools: const {
+            'search_memory',
+            'save_memory',
+            'create_reminder_or_cron',
+            'reply_to_notification',
+            'dismiss_notification',
+          },
+          customSystemPrompt: '''
+You are Rose's silent notification triage assistant running in background.
+Check long-term memory with `search_memory` if needed to see if user saved any auto-reply rules or priority watchlists.
+Rules:
+1. NEVER auto-reply using `reply_to_notification` unless the user explicitly saved an auto-reply rule/preference matching this app or sender!
+2. If the notification has genuinely important persistent info (OTP/verification code note? skip ephemeral OTP unless helpful; DO save delivery status, bill due date, meeting/flight reminder, or urgent actionable message via `save_memory` or `create_reminder_or_cron`), save it concisely and summarize in 1 short sentence.
+3. For ordinary chat/promotions/noise with no rule match, call NO tools and reply exactly: NO_ACTION
+''',
+          prompt:
+              'Incoming Notification:\nApp: $appName\nKey: $key\nTitle: $title\nText: $text\ncanReply: $canReply',
+        );
+        if (reply.trim().isNotEmpty && reply.trim() != 'NO_ACTION') {
+          _addSystemMessage('Notif ($appName): $reply');
+          notifyListeners();
+        }
+      } catch (_) {}
+    });
+  }
+
+  Future<Map<String, dynamic>> _delegateToMercuryBackground(
+    String instruction,
+    bool announceResult,
+  ) async {
+    final trimmed = instruction.trim();
+    if (trimmed.isEmpty) {
+      return {'ok': false, 'error': 'instruction is required'};
+    }
+    if (!_canUseMercury()) {
+      return {
+        'ok': false,
+        'error':
+            'Mercury background runner disabled or Inception API key missing; execute directly in current session.'
+      };
+    }
+
+    unawaited(
+      _enqueueMercury(() async {
+        try {
+          final reply = await _runMercuryTracked(
+            prompt: '[DELEGATED FROM VOICE SESSION]\n$trimmed',
+            tag: 'Mercury Worker',
+            maxSteps: 10,
+          );
+          _addSystemMessage('Background Worker: $reply');
+          notifyListeners();
+          if (announceResult && isSessionActive) {
+            _liveClient.sendTextPrompt(
+              '[BACKGROUND MERCURY TASK COMPLETED] Report this outcome concisely to the user by voice: $reply',
+            );
+          }
+        } catch (e) {
+          _addSystemMessage('Background Worker error: $e');
+          notifyListeners();
+        }
+      }),
+    );
+
+    return {
+      'ok': true,
+      'delegated': true,
+      'model': _settings.inceptionModelId,
+      'status': 'Started asynchronously in background Mercury worker.',
+    };
+  }
+
+  Future<Map<String, dynamic>> _recoverBlockingPopup(String reason) async {
+    if (!_settings.mercuryPopupRecovery || !_canUseMercury()) {
+      return {'ok': false, 'recovered': false};
+    }
+    try {
+      final reply = await _runMercuryTracked(
+        tag: 'Popup Recovery',
+        maxSteps: 4,
+        skipPopupRecovery: true,
+        allowedTools: const {
+          'get_screen_state',
+          'tap_element',
+          'press_system_key',
+          'wait_seconds',
+        },
+        customSystemPrompt: '''
+You are Rose's headless UI popup-recovery helper.
+Call `get_screen_state` first.
+ONLY if there is an obvious blocking modal/popup (e.g. Android permission dialog "Allow"/"While using app", update prompt "Later"/"Cancel", ad/promo overlay "Close"/"Skip"/"X", cookie consent), tap the dismiss/allow/close button or use `press_system_key(key: "back")` to clear it, then reply strictly starting with:
+RECOVERED: <what was dismissed>
+If no blocking popup is present, reply strictly: NO_POPUP
+''',
+        prompt: 'Action failed or UI may be blocked: $reason',
+      );
+      final recovered = reply.trim().startsWith('RECOVERED');
+      if (recovered) {
+        _addSystemMessage('Auto Popup Recovery: $reply');
+        notifyListeners();
+      }
+      return {
+        'ok': true,
+        'recovered': recovered,
+        'detail': reply,
+      };
+    } catch (e) {
+      return {'ok': false, 'recovered': false, 'error': e.toString()};
+    }
+  }
+
+  Future<void> _scheduleAutoMemoryExtraction() async {
+    if (!_settings.mercuryAutoMemory || !_canUseMercury()) return;
+    if (_transcripts.length <= _lastExtractedIdx) return;
+
+    final slice = _transcripts
+        .sublist(_lastExtractedIdx)
+        .where((t) => t.speaker != TranscriptSpeaker.system)
+        .toList();
+    _lastExtractedIdx = _transcripts.length;
+    if (slice.length < 2) return;
+
+    final transcriptText = slice
+        .map((t) =>
+            '${t.speaker == TranscriptSpeaker.user ? "User" : "Rose"}: ${t.text}')
+        .join('\n');
+
+    await _enqueueMercury(() async {
+      try {
+        final reply = await _runMercuryTracked(
+          tag: 'Auto-Memory',
+          maxSteps: 4,
+          keepScreenAwake: false,
+          allowedTools: const {
+            'search_memory',
+            'save_memory',
+            'set_user_profile',
+          },
+          customSystemPrompt: '''
+Review the conversation snippet below and silently save ONLY genuinely durable long-term facts about the user (preferences, routines, relationships, contacts, standing rules, important notes) using `save_memory` or `set_user_profile`.
+Do NOT save trivial greetings, one-off UI clicks, or already-known facts. If nothing durable is new, call NO tools and reply: NONE
+''',
+          prompt: transcriptText,
+        );
+        if (reply.trim().isNotEmpty && reply.trim() != 'NONE') {
+          await refreshMemoryData();
+        }
+      } catch (_) {}
+    });
+  }
+
+  void clearLogs() {
+    _transcripts.clear();
+    _actions.clear();
+    _lastExtractedIdx = 0;
+    notifyListeners();
+  }
+
+  Future<void> refreshMemoryData({String searchQuery = ''}) async {
+    try {
+      final memRes = searchQuery.trim().isEmpty
+          ? await _bridge.listMemories(limit: 40)
+          : await _bridge.searchMemory(
+              query: searchQuery,
+              limit: 20,
+              apiKey: _settings.apiKey,
+            );
+      final rawMems = (memRes['memories'] as List?) ?? [];
+      _memories = rawMems
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+
+      final cronRes = await _bridge.listCronJobs(includeDisabled: true);
+      final rawJobs = (cronRes['reminders'] as List?) ?? [];
+      _cronJobs = rawJobs
+          .whereType<Map>()
+          .map((j) => Map<String, dynamic>.from(j))
+          .toList();
+
+      final routineRes = await _bridge.listRoutines(includeDisabled: true);
+      final rawRoutines = (routineRes['routines'] as List?) ?? [];
+      _routines = rawRoutines
+          .whereType<Map>()
+          .map((r) => Map<String, dynamic>.from(r))
+          .toList();
+
+      final macroRes = await _bridge.listMacros();
+      final rawMacros = (macroRes['macros'] as List?) ?? [];
+      _macros = rawMacros
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+
+      final usageRes = await _bridge.getAppUsageStats(limit: 8);
+      final rawApps = (usageRes['apps'] as List?) ?? [];
+      _appUsage = rawApps
+          .whereType<Map>()
+          .map((a) => Map<String, dynamic>.from(a))
+          .toList();
+
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<Map<String, dynamic>> createSmartRoutine({
+    required String title,
+    required String triggerType,
+    required String triggerParam,
+    required String instruction,
+    int cooldownSec = 1800,
+  }) async {
+    final res = await _bridge.createRoutine(
+      title: title,
+      triggerType: triggerType,
+      triggerParam: triggerParam,
+      instruction: instruction,
+      cooldownSec: cooldownSec,
+    );
+    await refreshMemoryData();
+    return res;
+  }
+
+  Future<void> toggleSmartRoutine(int id, bool enabled) async {
+    await _bridge.toggleRoutine(id, enabled);
+    await refreshMemoryData();
+  }
+
+  Future<void> deleteSmartRoutine(int id) async {
+    await _bridge.deleteRoutine(id);
+    await refreshMemoryData();
+  }
+
+  Future<Map<String, dynamic>> createMacro({
+    required String title,
+    required String instruction,
+  }) async {
+    final res = await _bridge.createMacro(title: title, instruction: instruction);
+    await refreshMemoryData();
+    return res;
+  }
+
+  Future<void> deleteMacro(int id) async {
+    await _bridge.deleteMacro(id);
+    await refreshMemoryData();
+  }
+
+  Future<void> runMacro(Map<String, dynamic> macro) async {
+    final title = macro['title']?.toString() ?? 'Macro';
+    final instr = macro['instruction']?.toString() ?? '';
+    if (instr.isEmpty) return;
+    if (title.toLowerCase().contains('briefing') ||
+        instr.toLowerCase().contains('daily digest')) {
+      await runDailyDigest();
+      return;
+    }
+    sendTextCommand(instr);
+  }
+
+  Future<Map<String, dynamic>> testPcBridge() async {
+    return PcBridgeClient.ping(
+      url: _settings.pcBridgeUrl,
+      token: _settings.pcBridgeToken,
+    );
+  }
+
+  Future<void> addMemoryNote(String content,
+      {String category = 'note', int importance = 4}) async {
+    await _bridge.saveMemory(
+      content: content,
+      category: category,
+      importance: importance,
+      apiKey: _settings.apiKey,
+    );
+    await refreshMemoryData();
+  }
+
+  Future<void> deleteMemoryItem(int id) async {
+    await _bridge.deleteMemory(id);
+    await refreshMemoryData();
+  }
+
+  Future<Map<String, dynamic>> createReminder({
+    required String title,
+    required String instruction,
+    required String scheduleType,
+    required String scheduleValue,
+    bool autoExecute = false,
+  }) async {
+    final res = await _bridge.createCronJob(
+      title: title,
+      instruction: instruction,
+      scheduleType: scheduleType,
+      scheduleValue: scheduleValue,
+      autoExecute: autoExecute,
+    );
+    await refreshMemoryData();
+    return res;
+  }
+
+  Future<void> toggleReminder(int id, bool enabled) async {
+    await _bridge.toggleCronJob(id, enabled);
+    await refreshMemoryData();
+  }
+
+  Future<void> deleteReminder(int id) async {
+    await _bridge.deleteCronJob(id);
+    await refreshMemoryData();
+  }
+
+  Future<void> _updateServiceHud(String text, String state) async {
+    if (!isSessionActive) return;
+    try {
+      await _bridge.startOrUpdateService(
+        statusText: text,
+        state: state,
+        showOverlay: _settings.showFloatingOverlay,
+      );
+    } catch (_) {}
+  }
+
+  void _upsertTranscript(
+      TranscriptSpeaker speaker, String chunk, bool finished) {
+    if (chunk.isEmpty) return;
+    if (_transcripts.isNotEmpty &&
+        _transcripts.last.speaker == speaker &&
+        _transcripts.last.isPartial) {
+      _transcripts.last.text += chunk;
+      _transcripts.last.isPartial = !finished;
+    } else {
+      _transcripts.add(
+        TranscriptEntry(
+          id: 't_${++_idCounter}',
+          speaker: speaker,
+          text: chunk,
+          timestamp: DateTime.now(),
+          isPartial: !finished,
+        ),
+      );
+    }
+    notifyListeners();
+  }
+
+  void _finalizePartialTranscripts() {
+    for (final t in _transcripts) {
+      t.isPartial = false;
+    }
+  }
+
+  void _addSystemMessage(String text) {
+    _transcripts.add(
+      TranscriptEntry(
+        id: 't_${++_idCounter}',
+        speaker: TranscriptSpeaker.system,
+        text: text,
+        timestamp: DateTime.now(),
+      ),
+    );
+  }
+
+  String _summarizeArgs(Map<String, dynamic> args) {
+    if (args.isEmpty) return 'no args';
+    return args.entries
+        .map((e) => '${e.key}: ${e.value}')
+        .take(3)
+        .join(', ');
+  }
+
+  String _summarizeResult(Map<String, dynamic> res) {
+    if (res['ok'] != true) {
+      return res['error']?.toString() ?? 'Failed';
+    }
+    if (res['launchedPackage'] != null) {
+      return 'Opened ${res['appName'] ?? res['launchedPackage']}';
+    }
+    if (res['elementCount'] != null) {
+      return '${res['packageName']} (${res['elementCount']} elements)';
+    }
+    if (res['typed'] != null) {
+      return 'Typed "${res['typed']}"';
+    }
+    if (res['flashlight'] != null) {
+      return res['flashlight'] == true ? 'Torch ON' : 'Torch OFF';
+    }
+    return 'Done';
+  }
+
+  @override
+  void dispose() {
+    _cronPollTimer?.cancel();
+    _stopFallbackTimer?.cancel();
+    _screenStreamTimer?.cancel();
+    _cameraSub?.cancel();
+    _micSub?.cancel();
+    _eventSub?.cancel();
+    _liveClient.disconnect();
+    _bridge.stopAudio();
+    _activeScreenKeepCount = 0;
+    _sessionScreenKeepHeld = false;
+    unawaited(_bridge.setKeepScreenOn(false).catchError((_) {}));
+    super.dispose();
+  }
+}

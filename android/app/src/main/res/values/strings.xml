@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rose Agent</string>
+    <string name="accessibility_service_description">Allows Rose Agent to read on-screen UI elements, capture screen context, and perform taps, swipes, typing, and navigation actions on your behalf when voice-controlled.</string>
+    <string name="notification_service_description">Allows Rose Agent to read active notifications and reply to messages when you ask by voice.</string>
+</resources>
