@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/agent_models.dart';
 import '../../services/action_safety.dart';
 import '../../state/agent_controller.dart';
+import '../widgets/xyz_coding_card.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AgentController controller;
@@ -759,6 +760,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 14),
 
           _buildMorningBriefSection(c, s),
+
+          const SizedBox(height: 14),
+
+          const XyzCodingCard(),
 
           const SizedBox(height: 14),
 
