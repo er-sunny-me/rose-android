@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import '../services/action_safety.dart';
 
 enum AgentSessionState {
   idle,
@@ -36,6 +37,8 @@ enum ActionStatus {
   running,
   success,
   failed,
+  denied,
+  blocked,
 }
 
 class ActionLogEntry {
@@ -124,6 +127,10 @@ class AgentSettings {
   final bool showFloatingOverlay;
   final bool speakerphone;
   final bool confirmSensitiveActions;
+  final SafetyMode safetyMode;
+  final bool confirmSendMessages;
+  final bool confirmDeleteActions;
+  final bool confirmSettingsChanges;
   final bool keepAliveInBackground;
   final bool continuousScreenStream;
   final String inceptionApiKey;
@@ -150,7 +157,11 @@ class AgentSettings {
     this.sendScreenshots = true,
     this.showFloatingOverlay = true,
     this.speakerphone = true,
-    this.confirmSensitiveActions = false,
+    this.confirmSensitiveActions = true,
+    this.safetyMode = SafetyMode.safe,
+    this.confirmSendMessages = true,
+    this.confirmDeleteActions = true,
+    this.confirmSettingsChanges = true,
     this.keepAliveInBackground = true,
     this.continuousScreenStream = false,
     this.inceptionApiKey = '',
@@ -198,6 +209,13 @@ class AgentSettings {
     'English',
   ];
 
+  SafetyPreferences get safetyPreferences => SafetyPreferences(
+        mode: safetyMode,
+        confirmSendMessages: confirmSendMessages,
+        confirmDelete: confirmDeleteActions,
+        confirmSettingsChanges: confirmSettingsChanges,
+      );
+
   AgentSettings copyWith({
     String? apiKey,
     String? modelId,
@@ -207,6 +225,10 @@ class AgentSettings {
     bool? showFloatingOverlay,
     bool? speakerphone,
     bool? confirmSensitiveActions,
+    SafetyMode? safetyMode,
+    bool? confirmSendMessages,
+    bool? confirmDeleteActions,
+    bool? confirmSettingsChanges,
     bool? keepAliveInBackground,
     bool? continuousScreenStream,
     String? inceptionApiKey,
@@ -235,6 +257,12 @@ class AgentSettings {
       speakerphone: speakerphone ?? this.speakerphone,
       confirmSensitiveActions:
           confirmSensitiveActions ?? this.confirmSensitiveActions,
+      safetyMode: safetyMode ?? this.safetyMode,
+      confirmSendMessages: confirmSendMessages ?? this.confirmSendMessages,
+      confirmDeleteActions:
+          confirmDeleteActions ?? this.confirmDeleteActions,
+      confirmSettingsChanges:
+          confirmSettingsChanges ?? this.confirmSettingsChanges,
       keepAliveInBackground:
           keepAliveInBackground ?? this.keepAliveInBackground,
       continuousScreenStream:
@@ -300,6 +328,10 @@ class AgentSettings {
         'showFloatingOverlay': showFloatingOverlay,
         'speakerphone': speakerphone,
         'confirmSensitiveActions': confirmSensitiveActions,
+        'safetyMode': safetyMode.name,
+        'confirmSendMessages': confirmSendMessages,
+        'confirmDeleteActions': confirmDeleteActions,
+        'confirmSettingsChanges': confirmSettingsChanges,
         'keepAliveInBackground': keepAliveInBackground,
         'continuousScreenStream': continuousScreenStream,
         'inceptionApiKey': inceptionApiKey,
@@ -331,7 +363,18 @@ class AgentSettings {
       showFloatingOverlay: (map['showFloatingOverlay'] as bool?) ?? true,
       speakerphone: (map['speakerphone'] as bool?) ?? true,
       confirmSensitiveActions:
-          (map['confirmSensitiveActions'] as bool?) ?? false,
+          (map['confirmSensitiveActions'] as bool?) ?? true,
+      // Migrate the old single confirm toggle: off meant "ask less",
+      // which maps to Balanced; on (or absent) maps to Safe.
+      safetyMode: map['safetyMode'] != null
+          ? SafetyMode.fromName(map['safetyMode'] as String?)
+          : ((map['confirmSensitiveActions'] as bool?) ?? true)
+              ? SafetyMode.safe
+              : SafetyMode.balanced,
+      confirmSendMessages: (map['confirmSendMessages'] as bool?) ?? true,
+      confirmDeleteActions: (map['confirmDeleteActions'] as bool?) ?? true,
+      confirmSettingsChanges:
+          (map['confirmSettingsChanges'] as bool?) ?? true,
       keepAliveInBackground: (map['keepAliveInBackground'] as bool?) ?? true,
       continuousScreenStream: (map['continuousScreenStream'] as bool?) ?? false,
       inceptionApiKey: (map['inceptionApiKey'] as String?) ?? '',

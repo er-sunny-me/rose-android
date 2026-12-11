@@ -4,6 +4,7 @@ import 'ui/screens/agent_home_screen.dart';
 import 'ui/screens/memory_screen.dart';
 import 'ui/screens/permissions_screen.dart';
 import 'ui/screens/settings_screen.dart';
+import 'ui/widgets/confirm_action_dialog.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,12 +48,33 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   late final AgentController _controller;
   int _tabIndex = 0;
+  bool _confirmDialogOpen = false;
 
   @override
   void initState() {
     super.initState();
     _controller = AgentController();
+    _controller.addListener(_maybeShowConfirmCard);
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  void _maybeShowConfirmCard() {
+    final pending = _controller.pendingConfirmation;
+    if (pending == null || _confirmDialogOpen || !mounted) return;
+    _confirmDialogOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) {
+        _confirmDialogOpen = false;
+        return;
+      }
+      final allowed =
+          await ConfirmActionDialog.show(context, pending.decision);
+      _confirmDialogOpen = false;
+      // The controller may have already timed out and moved on; resolving
+      // a completed pending confirmation is a no-op.
+      pending.resolve(allowed);
+      _maybeShowConfirmCard();
+    });
   }
 
   @override
@@ -65,6 +87,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _controller.removeListener(_maybeShowConfirmCard);
     _controller.dispose();
     super.dispose();
   }
