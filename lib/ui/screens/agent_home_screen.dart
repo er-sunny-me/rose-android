@@ -3,6 +3,7 @@ import '../../models/agent_models.dart';
 import '../../state/agent_controller.dart';
 import '../widgets/voice_orb.dart';
 import 'macros_screen.dart';
+import 'mcp_screen.dart';
 import 'morning_brief_screen.dart';
 import 'offline_hinglish_screen.dart';
 
@@ -563,6 +564,84 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                           Navigator.of(context).push(
                             MaterialPageRoute(
                               builder: (_) => MacrosScreen(controller: c),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
+
+                  // MCP card (Update 5)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Material(
+                      color: const Color(0xFF131A2B),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: c.mcpServerRunning
+                              ? const Color(0xFF34D399)
+                              : const Color(0xFF283548),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.hub_rounded,
+                          color: c.mcpServerRunning
+                              ? const Color(0xFF34D399)
+                              : const Color(0xFFA78BFA),
+                        ),
+                        title: Row(
+                          children: [
+                            const Text(
+                              'MCP — PC ↔ Rose',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (c.mcpServerRunning) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF34D399),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Text(
+                                  'SERVER ON',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF052E1B),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        subtitle: Text(
+                          c.mcpServerRunning
+                              ? 'PC se control ON hai: ${c.mcpServerUrl}'
+                              : c.mcpServers.isEmpty
+                                  ? 'PC wala AI phone ko bole, Rose bahar ke tools use kare'
+                                  : '${c.mcpServers.length} external MCP server jude hain',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Color(0xFF64748B),
+                        ),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => McpScreen(controller: c),
                             ),
                           );
                         },

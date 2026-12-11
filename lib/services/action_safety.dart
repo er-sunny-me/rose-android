@@ -225,6 +225,7 @@ class ActionSafety {
     'get_morning_brief',
     'triage_notifications',
     'list_macros',
+    'mcp_list_tools',
     // run_macro is safe at this layer because the macro replay engine
     // itself asks once when any step is confirm-tier and refuses
     // blocked steps; each step still passes through these tiers.
@@ -464,6 +465,15 @@ class ActionSafety {
           alwaysConfirm: true,
         );
 
+      case 'mcp_call_tool':
+        // The controller refines this with McpExternalSafety (trusted
+        // tools, blocked payment/OTP patterns). Default: always ask.
+        return decision(
+          ActionTier.confirm,
+          'Bahar ke MCP server ka tool hai — pehle confirm karo.',
+          alwaysConfirm: true,
+        );
+
       case 'send_pc_command':
         final command = args['command']?.toString() ?? '';
         if (_destructiveShellPattern.hasMatch(command)) {
@@ -537,6 +547,8 @@ class ActionSafety {
         return 'Open app: ${arg('app')}';
       case 'run_macro':
         return 'Run macro: ${arg('name')}';
+      case 'mcp_call_tool':
+        return 'MCP tool chalao: ${arg('server')} → ${arg('tool')}';
       case 'open_url':
         return 'Open link: ${clip(arg('url'))}';
       case 'open_system_settings':

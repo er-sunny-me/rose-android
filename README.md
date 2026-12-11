@@ -91,6 +91,22 @@ Ek baar sikha do, Rose hamesha yaad rakhegi. Koi bhi multi-step kaam ek baar rec
 
 ---
 
+
+## MCP — PC ↔ Rose (Update 5)
+
+PC wala AI mere phone ko control kar raha hai — aur Rose bhi bahar ke tools use kar sakti hai. Dono taraf [MCP](https://modelcontextprotocol.io) (Model Context Protocol, Streamable HTTP, JSON-RPC 2.0), dono taraf safety confirm.
+
+- **Rose bahar ke tools use kare** (home → **MCP — PC ↔ Rose** card): koi bhi external MCP server add karo (naam + URL + optional bearer token, token Keystore secure store me), **Test karo** se uske tools ki list aa jayegi. Tool wahi se **chalao** button se ya voice se chalega — *"Hey Rose, PC wala weather tool chalao"* (`mcp_list_tools` / `mcp_call_tool`). Har external call se pehle **confirm card** server + tool + arguments dikhata hai; jis tool par bharosa hai use **trusted** mark kar do to card nahi aayega, aur jo tool bilkul nahi chalana use band kar do. Payment/OTP/password type ke tools hamesha blocked hain, trusted ho tab bhi. Tool ka result untrusted data hai — injection guard se sanitize hokar hi model/UI tak jata hai. Plain HTTP sirf ghar ke LAN par allowed hai; bahar ke server ke liye HTTPS chahiye, taaki token internet par leak na ho.
+- **PC se Rose ko control karo**: server **default OFF** hai. ON karo to phone LAN par `http://<phone-ip>:8765/mcp` par MCP server ban jata hai (address + token screen par, token chhupa rehta hai, reveal/copy/regenerate buttons ke saath). Har request par **bearer token** zaroori hai, sirf ghar ke LAN ke IP allowed hain, rate limit hai, **auto-off timer** hai (default 30 min), persistent notification dikhta hai ki server ON hai, aur har request connection log me aati hai (time, IP, tool, allowed/denied — token kabhi log nahi hota).
+- **Safe-first tools**: `get_morning_brief`, `triage_notifications`, `get_device_status`, `list_macros` seedha chalte hain (read-only, OTP masked). `run_macro`, `speak_text`, `open_app` ke liye **phone par confirm card** tap karna padta hai (speak ke liye alag trusted toggle hai). **Shell, arbitrary tap/type, payment/OTP tools hai hi nahi** — LAN token leak ho jaye tab bhi phone takeover nahi hota.
+- **Spec-shaped**: `initialize` (protocol 2025-11-25 / 2025-06-18 / 2025-03-26 negotiate), `notifications/initialized` → 202, `tools/list` (inputSchema ke saath), `tools/call`, `ping`; client JSON aur SSE dono jawab samajhta hai. Screen se **curl example** aur **desktop client config** copy kar sakte ho.
+
+**Demo it:** MCP card kholo → **PC se Rose ko control karo** ON karo → PC par wahi Wi-Fi se curl copy karke chalao (`get_morning_brief`) — phone ka brief PC par aa jayega. Phir `run_macro` bhejo — phone par confirm card aayega, Allow dabao to macro chalega, Deny dabao to PC ko saaf mana milega. Ulta demo: PC par koi MCP server chalao, Rose me add karo, voice se bolo *"PC wala tool chalao"*.
+
+**Limits, sach me:** LAN par plain HTTP hai — token usi Wi-Fi par sniff ho sakta hai, isliye sirf bharose wale ghar ke Wi-Fi par ON karo, kaam ho to band kar do (auto-off madad karta hai). Server chalte time Rose app khula rakho; background me Android process rok sakta hai. Version 1.4.0.
+
+---
+
 ## Project Structure
 
 ```text
@@ -99,7 +115,8 @@ lib/
   models/agent_models.dart  # Settings, permissions, transcripts, action logs
   services/                 # Gemini Live, Inception, Research, Vision/PC bridge, ToolExecutor,
                             #   action_safety, injection_guard, morning_brief (triage + brief),
-                            #   offline_hinglish (offline Hinglish parser), macro_recorder (macros/skills)
+                            #   offline_hinglish (offline Hinglish parser), macro_recorder (macros/skills),
+                            #   mcp (MCP client + LAN server)
   state/agent_controller.dart
   ui/                       # Screens & VoiceOrb widget
 android/
@@ -127,6 +144,8 @@ test/
   injection_guard_test.dart
   morning_brief_test.dart
   offline_hinglish_test.dart
+  macro_recorder_test.dart
+  mcp_test.dart
 ```
 
 ---
