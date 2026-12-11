@@ -531,6 +531,29 @@ class AgentTools {
           }
         },
         {
+          'name': 'list_memories',
+          'description':
+              'List saved long-term memories (newest first, pinned first). Expired memories are excluded. Use when user asks what you remember.',
+          'parameters': {
+            'type': 'OBJECT',
+            'properties': {
+              'limit': {'type': 'INTEGER'}
+            }
+          }
+        },
+        {
+          'name': 'forget_memory',
+          'description':
+              'Forget (delete) one saved memory by id, or by a query matching its content. Confirm-tier: user is asked first.',
+          'parameters': {
+            'type': 'OBJECT',
+            'properties': {
+              'id': {'type': 'INTEGER'},
+              'query': {'type': 'STRING'}
+            }
+          }
+        },
+        {
           'name': 'set_user_profile',
           'description':
               'Save a persistent core profile fact about the user (e.g. name, city, language, work).',
@@ -1461,6 +1484,55 @@ class ToolExecutor {
         final res = await bridge.deleteMemory(_toInt(args['id']));
         onMemoryChanged?.call();
         return res;
+
+      case 'list_memories':
+        final listed = await bridge.listMemories(
+          limit: _toInt(args['limit'], fallback: 20),
+        );
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        final live = ((listed['memories'] as List?) ?? [])
+            .whereType<Map>()
+            .where((m) {
+              final exp = m['expiresAt'];
+              return exp is! num || exp > nowMs;
+            })
+            .toList();
+        return {'ok': true, 'memories': live, 'count': live.length};
+
+      case 'forget_memory':
+        var forgetId = _toInt(args['id']);
+        String? forgottenContent;
+        if (forgetId <= 0) {
+          final query = args['query']?.toString().trim() ?? '';
+          if (query.isEmpty) {
+            return {'ok': false, 'error': 'id ya query chahiye'};
+          }
+          final found = await bridge.searchMemory(
+            query: query,
+            limit: 5,
+            apiKey: getApiKey?.call(),
+          );
+          final items = ((found['memories'] as List?) ?? [])
+              .whereType<Map>()
+              .toList();
+          final q = query.toLowerCase();
+          final match = items.firstWhere(
+            (m) => (m['content']?.toString() ?? '').toLowerCase().contains(q),
+            orElse: () => items.isEmpty ? const {} : items.first,
+          );
+          forgetId = (match['id'] as num?)?.toInt() ?? 0;
+          forgottenContent = match['content']?.toString();
+          if (forgetId <= 0) {
+            return {'ok': false, 'error': 'Aisi koi memory mili nahi'};
+          }
+        }
+        final delRes = await bridge.deleteMemory(forgetId);
+        onMemoryChanged?.call();
+        return {
+          ...delRes,
+          'forgottenId': forgetId,
+          'forgotten': ?forgottenContent,
+        };
 
       case 'set_user_profile':
         final res = await bridge.setUserProfile(

@@ -4,6 +4,7 @@ import '../../state/agent_controller.dart';
 import '../widgets/voice_orb.dart';
 import 'macros_screen.dart';
 import 'mcp_screen.dart';
+import 'memory_manager_screen.dart';
 import 'morning_brief_screen.dart';
 import 'offline_hinglish_screen.dart';
 
@@ -642,6 +643,49 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                           Navigator.of(context).push(
                             MaterialPageRoute(
                               builder: (_) => McpScreen(controller: c),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
+                  // Memory Manager card (Update 6)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Material(
+                      color: const Color(0xFF131A2B),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: const BorderSide(color: Color(0xFF283548)),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.auto_stories_rounded,
+                          color: Color(0xFFF472B6),
+                        ),
+                        title: const Text(
+                          'Rose ki Yaadein',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Kya yaad hai, badlo ya bhool jao — encrypted backup ke saath',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Color(0xFF64748B),
+                        ),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  MemoryManagerScreen(controller: c),
                             ),
                           );
                         },

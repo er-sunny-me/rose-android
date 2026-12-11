@@ -26,6 +26,9 @@ enum OfflineIntent {
   openSettings,
   macroRun,
   macroList,
+  memoryList,
+  memoryForget,
+  memorySave,
   help,
   unknown,
 }
@@ -64,7 +67,8 @@ class OfflineCommand {
 
   /// Calls must never happen silently offline: they route through the
   /// make_call tool, which is confirm-tier in ActionSafety.
-  bool get needsConfirmation => intent == OfflineIntent.call;
+  bool get needsConfirmation =>
+      intent == OfflineIntent.call || intent == OfflineIntent.memoryForget;
 }
 
 class OfflineHinglishParser {
@@ -82,6 +86,9 @@ class OfflineHinglishParser {
     'Video mode',
     'Macro chalao video mode',
     'Mere macros batao',
+    'Kya yaad hai tumhe?',
+    'Yaad rakho mera office 10 baje khulta hai',
+    'Bhool jao office wali baat',
   ];
 
   static const String helpText =
@@ -89,6 +96,8 @@ class OfflineHinglishParser {
       'alarm aur timer lagana, app kholna, battery aur time batana, '
       'volume aur brightness badalna, reminder lagana, morning brief '
       'sunana, aapke sikhaaye hue macros chalana (naam bolo, jaise "video mode"), '
+      'yaadein batana ("kya yaad hai tumhe"), nayi baat yaad rakhna '
+      '("yaad rakho ...") aur bhoolna ("bhool jao ...", confirm ke baad), '
       'aur call karna — call se pehle main hamesha confirm karungi. '
       'Example bolo: "torch jalao", "subah saat baje ka alarm lagao", '
       '"WhatsApp kholo", ya "battery kitni hai".';
@@ -211,6 +220,72 @@ class OfflineHinglishParser {
         phrase('konsa din') ||
         phrase('aaj kya din')) {
       return make(OfflineIntent.date, spokenHint: dateText(at));
+    }
+
+    // Memories (Update 6): list / forget / save, before reminder so
+    // "yaad rakho" is not mistaken for "yaad dilana".
+    if (phrase('kya yaad hai') ||
+        phrase('tumhe kya yaad') ||
+        phrase('meri yaadein') ||
+        phrase('yaadein batao') ||
+        phrase('memories batao') ||
+        phrase('kya kya yaad')) {
+      return make(
+        OfflineIntent.memoryList,
+        toolName: 'list_memories',
+        toolArgs: {'limit': 10},
+      );
+    }
+    if (phrase('bhool jao') || phrase('bhool ja') || has('forget')) {
+      final query = tokens
+          .where(
+            (t) => !{
+              'bhool', 'jao', 'ja', 'forget', 'ye', 'yeh', 'woh', 'wo',
+              'baat', 'memory', 'yaad', 'rose', 'please', 'karo', 'kar',
+              'do', 'delete',
+            }.contains(t),
+          )
+          .join(' ')
+          .trim();
+      return make(
+        OfflineIntent.memoryForget,
+        toolName: query.isEmpty ? null : 'forget_memory',
+        toolArgs: {'query': query},
+        slots: {'query': query},
+        spokenHint: query.isEmpty
+            ? 'Kya bhool jaun? Example: "bhool jao office wali baat".'
+            : null,
+      );
+    }
+    if (phrase('yaad rakho') || phrase('yaad rakhna') || phrase('yaad kar lo')) {
+      final idx = text.indexOf('yaad');
+      var content = idx >= 0 ? raw.substring(0) : raw;
+      // Strip the command prefix from the raw text, keep the fact itself.
+      content = content
+          .replaceFirst(
+            RegExp(
+              r'^(rose[, ]*)?(yaad\s+(rakho|rakhna|kar\s+lo))[, :]*',
+              caseSensitive: false,
+            ),
+            '',
+          )
+          .trim();
+      if (content.isEmpty || content.toLowerCase() == text) {
+        content = tokens
+            .where((t) => !{'yaad', 'rakho', 'rakhna', 'kar', 'lo', 'rose'}
+                .contains(t))
+            .join(' ')
+            .trim();
+      }
+      return make(
+        OfflineIntent.memorySave,
+        toolName: content.isEmpty ? null : 'save_memory',
+        toolArgs: {'content': content, 'category': 'note', 'importance': 4},
+        slots: {'content': content},
+        spokenHint: content.isEmpty
+            ? 'Kya yaad rakhun? Example: "yaad rakho mera office 10 baje khulta hai".'
+            : null,
+      );
     }
 
     // Reminder before alarm: "kal 10 baje yaad dilana" has a time but is
@@ -758,6 +833,11 @@ class OfflineHinglishParser {
     'कल': 'kal',
     'परसों': 'parso',
     'कौन': 'kaun',
+    'रखो': 'rakho',
+    'भूल': 'bhool',
+    'जाओ': 'jao',
+    'तुम्हें': 'tumhe',
+    'मेरी': 'meri',
     'सा': 'sa',
     'दिन': 'din',
     'तारीख': 'taarikh',

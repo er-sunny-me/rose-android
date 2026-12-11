@@ -107,6 +107,24 @@ PC wala AI mere phone ko control kar raha hai — aur Rose bhi bahar ke tools us
 
 ---
 
+## Memory Manager + Encrypted Backup (Update 6)
+
+Rose ko yaad hai — aur control mere haath me hai. Phone badlo to yaadein bhi saath le jao, encrypted.
+
+- **Rose ki Yaadein** (home card): saari yaadein ek jagah — search, category filter, sort (nayi/purani/important), stats (total, size, sabse purani, last backup). Har yaad ko **badlo, pin karo, expiry lagao** (7/30/90 din ya kabhi nahi) ya **bhool jao** (confirm ke baad). Nayi yaad haath se bhi sikha sakte ho: *"Rose, yaad rakho…"*. Bulk: expired delete, ya sab delete (DELETE type karke confirm).
+- **Expiry**: expired yaadein recall se apne aap bahar — Rose unhe jawab me nahi layegi. Chaaho to app khulte hi auto-delete bhi ON kar sakte ho (default OFF, sirf bahar rakhta hai). Pinned yaadein upar rehti hain aur recall me thoda boost milta hai.
+- **Conflicts**: ek hi baat ke do alag jawab yaad hon (*"mera naam Amit"* + *"mera naam Rahul"*, sheher, number, umar, kaam) to **Conflicts** section me dikhega — jo sahi hai rakho, baaki bhool jao. Rose khud kuch delete nahi karti. Pasand-naapasand (*"chai pasand hai"* + *"coffee pasand hai"*) conflict nahi hai.
+- **Sensitive yaadein**: OTP/password/card jaisi yaadein **sensitive badge** ke saath dikhti hain aur backup se default me bahar rehti hain.
+- **Encrypted backup**: password do, backup text banta hai — **PBKDF2-HMAC-SHA256 (310,000 iterations) + ChaCha20-Poly1305** encryption, versioned envelope. Usme sirf **yaadein + macros** jate hain, **API keys/tokens kabhi nahi**, aur password kahin save nahi hota. Text copy karke Notes/Drive/email — jahan chaaho rakho. Naye phone par paste + password → preview (kitni yaadein/macros, kitni duplicate, kitne conflict) → **merge** (purani bhi rahen) ya **replace**. Galat password ya kharab file par saaf Hinglish error, kuch import nahi hota.
+- **Voice**: online `list_memories` / `search_memory` / `forget_memory` (forget = confirm card). Offline Hinglish me bhi: *"kya yaad hai tumhe?"*, *"yaad rakho mera office 10 baje khulta hai"*, *"bhool jao office wali baat"* (confirm ke baad hi bhoolegi).
+- **Backup reminder**: backup 30 din se purana ho (ya kabhi liya hi na ho) aur yaadein hon, to Morning Brief me ek line yaad dilayegi. Settings toggle se band kar sakte ho.
+
+**Demo it:** pehle bolo *"Rose, yaad rakho mera office 10 baje khulta hai"* aur *"mera naam Amit hai"*, phir jaan-boojhkar *"mera naam Rahul hai"* bhi sikha do. **Rose ki Yaadein** kholo — Conflicts section me dono dikhenge, galat wale par **Bhool jao** dabao. Ek yaad ko pin karo, ek ko 7-din expiry do. Phir **Encrypted backup** banao, password do, text copy karo; ek yaad delete karke **Backup lao** se merge karo — yaad wapas aa jayegi. Galat password daalkar bhi dikhao: Rose saaf mana karegi, kuch import nahi hoga.
+
+**Limits, sach me:** backup text copy-paste se jata hai (koi cloud sync nahi — jaan-boojhkar, yaadein phone se bahar sirf tumhare haath se jati hain). Password bhool gaye to backup nahi khulega, koi recovery nahi hai. Conflict detection sirf saaf "mera X hai Y" wali baaton par hai, har contradiction nahi pakdegi. Version 1.5.0.
+
+---
+
 ## Project Structure
 
 ```text
@@ -116,7 +134,7 @@ lib/
   services/                 # Gemini Live, Inception, Research, Vision/PC bridge, ToolExecutor,
                             #   action_safety, injection_guard, morning_brief (triage + brief),
                             #   offline_hinglish (offline Hinglish parser), macro_recorder (macros/skills),
-                            #   mcp (MCP client + LAN server)
+                            #   mcp (MCP client + LAN server), memory_manager (yaadein + encrypted backup)
   state/agent_controller.dart
   ui/                       # Screens & VoiceOrb widget
 android/
@@ -146,6 +164,7 @@ test/
   offline_hinglish_test.dart
   macro_recorder_test.dart
   mcp_test.dart
+  memory_manager_test.dart
 ```
 
 ---

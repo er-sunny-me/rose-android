@@ -235,6 +235,7 @@ class ActionSafety {
     'wait_seconds',
     'save_memory',
     'search_memory',
+    'list_memories',
     'set_user_profile',
     'list_reminders',
     'toggle_reminder',
@@ -420,6 +421,7 @@ class ActionSafety {
         );
 
       case 'delete_memory':
+      case 'forget_memory':
       case 'delete_reminder':
         return decision(
           ActionTier.confirm,
@@ -537,6 +539,10 @@ class ActionSafety {
         return 'Call ${arg('target')}';
       case 'delete_memory':
         return 'Delete memory #${arg('id')}';
+      case 'forget_memory':
+        return arg('query').isNotEmpty
+            ? 'Forget memory matching: "${clip(arg('query'))}"'
+            : 'Forget memory #${arg('id')}';
       case 'delete_reminder':
         return 'Delete reminder #${arg('id')}';
       case 'run_adb_shell':

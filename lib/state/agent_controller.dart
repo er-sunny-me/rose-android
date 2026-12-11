@@ -8,6 +8,7 @@ import '../services/agent_tools.dart';
 import '../services/injection_guard.dart';
 import '../services/macro_recorder.dart';
 import '../services/mcp.dart';
+import '../services/memory_manager.dart';
 import '../services/morning_brief.dart';
 import '../services/offline_hinglish.dart';
 import '../services/device_bridge.dart';
@@ -399,6 +400,11 @@ class AgentController extends ChangeNotifier {
   Future<void> _init() async {
     await _loadSettings();
     await loadRecordedMacros();
+    if (_settings.memoryAutoDeleteExpired) {
+      try {
+        await _bridge.deleteExpiredMemories();
+      } catch (_) {}
+    }
     await loadMcpState();
     await _syncNativeMercuryPrefs();
     await refreshPermissions();
@@ -1730,8 +1736,33 @@ class AgentController extends ChangeNotifier {
             includePromoOverride ?? _settings.morningBriefIncludePromo,
         isDemo: demo,
       );
-      _morningBrief = brief;
-      return brief;
+      var outBrief = brief;
+      if (!demo) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          final due = MemoryManagerLogic.backupReminderDue(
+            memoryCount: _memories.length,
+            lastBackupMs: prefs.getInt(_prefsLastBackupKey),
+            nowMs: now.millisecondsSinceEpoch,
+            enabled: _settings.memoryBackupReminder,
+          );
+          if (due) {
+            outBrief = MorningBrief(
+              generatedAt: brief.generatedAt,
+              triage: brief.triage,
+              reminders: brief.reminders,
+              batteryPercent: brief.batteryPercent,
+              isCharging: brief.isCharging,
+              isDemo: brief.isDemo,
+              includePromo: brief.includePromo,
+              spokenScript:
+                  '${brief.spokenScript} ${MemoryManagerLogic.backupReminderLine}',
+            );
+          }
+        } catch (_) {}
+      }
+      _morningBrief = outBrief;
+      return outBrief;
     } finally {
       _morningBriefLoading = false;
       notifyListeners();
@@ -2016,6 +2047,27 @@ class AgentController extends ChangeNotifier {
         return 'Brightness ${command.slots['percent']} percent kar di.';
       case OfflineIntent.openSettings:
         return command.spokenHint ?? 'Settings khol di.';
+      case OfflineIntent.memoryList:
+        final mems = ((result['memories'] as List?) ?? [])
+            .whereType<Map>()
+            .toList();
+        if (mems.isEmpty) {
+          return 'Abhi mujhe kuch khaas yaad nahi hai. Bolo "yaad rakho ..." '
+              'aur main yaad kar lungi.';
+        }
+        final lines = mems
+            .take(5)
+            .map((m) => m['content']?.toString() ?? '')
+            .where((t) => t.isNotEmpty)
+            .join('. ');
+        return 'Mujhe ye yaad hai: $lines';
+      case OfflineIntent.memoryForget:
+        final forgotten = result['forgotten']?.toString();
+        return forgotten == null || forgotten.isEmpty
+            ? 'Theek hai, wo baat bhool gayi.'
+            : 'Theek hai, bhool gayi: $forgotten';
+      case OfflineIntent.memorySave:
+        return 'Yaad kar liya: ${command.slots['content']}';
       default:
         return 'Ho gaya.';
     }
@@ -3064,6 +3116,197 @@ Do NOT save trivial greetings, one-off UI clicks, or already-known facts. If not
     );
   }
 
+  // ---- Memory Manager + encrypted backup (Update 6) ------------------
+  //
+  // Memories stay on-device in SQLite. The manager screen reads all
+  // rows (including expired, so the user can see/manage them), while
+  // recall paths (search + context snapshot) exclude expired ones in
+  // Kotlin. Backup is user-initiated, password-encrypted
+  // (PBKDF2-HMAC-SHA256 + ChaCha20-Poly1305) and contains memories +
+  // macros only — never API keys/tokens. The password is never stored.
+
+  static const String _prefsLastBackupKey = 'rose_last_backup_ms';
+
+  Future<List<RoseMemory>> loadAllMemories() async {
+    try {
+      final res = await _bridge.listMemories(limit: 500);
+      final raw = (res['memories'] as List?) ?? [];
+      return raw
+          .whereType<Map>()
+          .map((m) => RoseMemory.fromMap(Map<String, dynamic>.from(m)))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<int?> lastBackupMs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getInt(_prefsLastBackupKey);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> editMemory(RoseMemory memory) async {
+    final res = await _bridge.updateMemory(
+      id: memory.id,
+      content: memory.content,
+      category: memory.category,
+      tags: memory.tags,
+      importance: memory.importance,
+      expiresAtMs: memory.expiresAtMs,
+      clearExpiry: memory.expiresAtMs == null,
+      pinned: memory.pinned,
+      apiKey: _settings.apiKey,
+    );
+    await refreshMemoryData();
+    return res['ok'] == true;
+  }
+
+  Future<bool> setMemoryPinned(RoseMemory memory, bool pinned) async {
+    final res = await _bridge.setMemoryPinned(memory.id, pinned);
+    await refreshMemoryData();
+    return res['ok'] == true;
+  }
+
+  Future<int> deleteExpiredMemoriesNow() async {
+    final res = await _bridge.deleteExpiredMemories();
+    await refreshMemoryData();
+    return (res['deleted'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<int> deleteAllMemoriesNow() async {
+    final res = await _bridge.deleteAllMemories();
+    await refreshMemoryData();
+    return (res['deleted'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Encrypted backup text (share/clipboard/file). Throws
+  /// [RoseBackupException] with a Hinglish message on bad input.
+  Future<({String envelope, int memories, int macros, int excludedSensitive})>
+      exportEncryptedBackup({
+    required String password,
+    required bool includeSensitive,
+  }) async {
+    final memories = await loadAllMemories();
+    final payload = MemoryManagerLogic.buildBackupPayload(
+      memories: memories,
+      macros: _recordedMacros.map((m) => m.toJson()).toList(),
+      includeSensitive: includeSensitive,
+    );
+    final envelope = RoseBackupCrypto.encryptBackup(
+      jsonEncode(payload),
+      password,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(
+      _prefsLastBackupKey,
+      DateTime.now().millisecondsSinceEpoch,
+    );
+    return (
+      envelope: envelope,
+      memories: (payload['memories'] as List).length,
+      macros: _recordedMacros.length,
+      excludedSensitive: payload['excludedSensitive'] as int,
+    );
+  }
+
+  /// Decrypt + parse a backup without importing anything (preview).
+  ({List<RoseMemory> memories, List<RoseMacro> macros, int exportedAtMs})
+      previewEncryptedBackup(String envelope, String password) {
+    final plain = RoseBackupCrypto.decryptBackup(envelope, password);
+    final decoded = jsonDecode(plain);
+    if (decoded is! Map || decoded['kind'] != 'rose-backup') {
+      throw const RoseBackupException(
+        'Backup ke andar ka data sahi nahi hai — kuch import nahi hua.',
+      );
+    }
+    final map = Map<String, dynamic>.from(decoded);
+    final memories = ((map['memories'] as List?) ?? [])
+        .whereType<Map>()
+        .map((m) => RoseMemory.fromBackupJson(Map<String, dynamic>.from(m)))
+        .where((m) => m.content.trim().isNotEmpty)
+        .toList();
+    final macros = <RoseMacro>[];
+    for (final raw in ((map['macros'] as List?) ?? []).whereType<Map>()) {
+      try {
+        final macro = RoseMacro.fromJson(Map<String, dynamic>.from(raw));
+        if (macro.validate().isEmpty) macros.add(macro);
+      } catch (_) {
+        // Skip malformed macros; memories still preview fine.
+      }
+    }
+    return (
+      memories: memories,
+      macros: macros,
+      exportedAtMs: (map['exportedAt'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Import a previewed backup. Merge keeps existing data and skips
+  /// exact duplicates; replace wipes memories+macros first (the UI
+  /// confirms with the user before calling this).
+  Future<({int memoriesAdded, int duplicates, int macrosAdded})>
+      importBackup({
+    required List<RoseMemory> incomingMemories,
+    required List<RoseMacro> incomingMacros,
+    required bool replace,
+  }) async {
+    var duplicates = 0;
+    var toAdd = incomingMemories;
+    if (replace) {
+      await _bridge.deleteAllMemories();
+      _recordedMacros = [];
+    } else {
+      final existing = await loadAllMemories();
+      final plan = MemoryManagerLogic.planMerge(
+        existing: existing,
+        incoming: incomingMemories,
+      );
+      toAdd = plan.toAdd;
+      duplicates = plan.duplicates;
+    }
+    var added = 0;
+    for (final m in toAdd) {
+      final res = await _bridge.saveMemory(
+        content: m.content,
+        category: m.category,
+        importance: m.importance,
+        tags: m.tags,
+        apiKey: _settings.apiKey,
+        expiresAtMs: m.expiresAtMs,
+        pinned: m.pinned,
+        source: 'import',
+      );
+      if (res['ok'] == true) added++;
+    }
+    var macrosAdded = 0;
+    final existingMacroNames =
+        _recordedMacros.map((m) => m.name.trim().toLowerCase()).toSet();
+    for (final macro in incomingMacros) {
+      if (_recordedMacros.length >= RoseMacro.maxMacros) break;
+      if (!replace &&
+          existingMacroNames.contains(macro.name.trim().toLowerCase())) {
+        continue;
+      }
+      _recordedMacros = [
+        ..._recordedMacros,
+        macro.copyWith(id: newMacroId()),
+      ];
+      macrosAdded++;
+    }
+    await _persistRecordedMacros();
+    await refreshMemoryData();
+    notifyListeners();
+    return (
+      memoriesAdded: added,
+      duplicates: duplicates,
+      macrosAdded: macrosAdded,
+    );
+  }
+
   Future<void> addMemoryNote(String content,
       {String category = 'note', int importance = 4}) async {
     await _bridge.saveMemory(
@@ -3071,6 +3314,7 @@ Do NOT save trivial greetings, one-off UI clicks, or already-known facts. If not
       category: category,
       importance: importance,
       apiKey: _settings.apiKey,
+      source: 'manual',
     );
     await refreshMemoryData();
   }

@@ -20,7 +20,7 @@ class GemaMemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
 
     companion object {
         private const val DB_NAME = "gema_memory.db"
-        private const val DB_VERSION = 3
+        private const val DB_VERSION = 4
         private const val LOCAL_DIM = 256
 
         @Volatile
@@ -45,7 +45,10 @@ class GemaMemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
                 local_vec TEXT NOT NULL,
                 api_vec TEXT,
                 created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
+                updated_at INTEGER NOT NULL,
+                expires_at INTEGER,
+                pinned INTEGER NOT NULL DEFAULT 0,
+                source TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent()
         )
@@ -130,6 +133,16 @@ class GemaMemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         onCreate(db)
+        if (oldVersion < 4) {
+            // Update 6: memory manager expiry / pin / source columns.
+            for (sql in listOf(
+                "ALTER TABLE memories ADD COLUMN expires_at INTEGER",
+                "ALTER TABLE memories ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE memories ADD COLUMN source TEXT NOT NULL DEFAULT ''"
+            )) {
+                try { db.execSQL(sql) } catch (_: Throwable) {}
+            }
+        }
         if (oldVersion < 2) {
             try {
                 db.execSQL("ALTER TABLE cron_jobs ADD COLUMN action_type TEXT NOT NULL DEFAULT 'agent'")
@@ -265,7 +278,10 @@ class GemaMemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
         category: String = "fact",
         importance: Int = 3,
         tags: String = "",
-        apiKey: String? = null
+        apiKey: String? = null,
+        expiresAt: Long? = null,
+        pinned: Boolean = false,
+        source: String = ""
     ): Map<String, Any?> {
         val clean = content.trim()
         if (clean.isEmpty()) return mapOf("ok" to false, "error" to "Empty content")
@@ -282,6 +298,9 @@ class GemaMemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
             if (apiVec != null) put("api_vec", floatArrayToJson(apiVec))
             put("created_at", now)
             put("updated_at", now)
+            if (expiresAt != null && expiresAt > 0) put("expires_at", expiresAt)
+            put("pinned", if (pinned) 1 else 0)
+            put("source", source.trim())
         }
         val id = writableDatabase.insert("memories", null, cv)
         return mapOf(
@@ -309,12 +328,18 @@ class GemaMemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
             .filter { it.length >= 2 }
             .toSet()
 
+        val nowMs = System.currentTimeMillis()
         val sql = if (!category.isNullOrBlank()) {
-            "SELECT * FROM memories WHERE lower(category) = lower(?)"
+            "SELECT * FROM memories WHERE lower(category) = lower(?) " +
+                "AND (expires_at IS NULL OR expires_at > ?)"
         } else {
-            "SELECT * FROM memories"
+            "SELECT * FROM memories WHERE (expires_at IS NULL OR expires_at > ?)"
         }
-        val args = if (!category.isNullOrBlank()) arrayOf(category.trim()) else emptyArray()
+        val args = if (!category.isNullOrBlank()) {
+            arrayOf(category.trim(), nowMs.toString())
+        } else {
+            arrayOf(nowMs.toString())
+        }
 
         val scored = mutableListOf<Pair<Double, Map<String, Any?>>>()
         readableDatabase.rawQuery(sql, args).use { c ->
@@ -342,7 +367,10 @@ class GemaMemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
                     qWords.count { it in cWords }.toDouble() / qWords.size.toDouble()
                 } else 0.0
                 val impBoost = (imp - 1) * 0.03
-                val score = (vecSim * 0.72) + (overlap * 0.28) + impBoost
+                val pinnedIdx = c.getColumnIndex("pinned")
+                val pinned = pinnedIdx >= 0 && c.getInt(pinnedIdx) == 1
+                val score = (vecSim * 0.72) + (overlap * 0.28) + impBoost +
+                    if (pinned) 0.05 else 0.0
 
                 scored.add(
                     score to mapOf(
@@ -352,7 +380,8 @@ class GemaMemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
                         "tags" to tags,
                         "importance" to imp,
                         "score" to ((score * 10000).toInt() / 10000.0),
-                        "createdAt" to created
+                        "createdAt" to created,
+                        "pinned" to pinned
                     )
                 )
             }
@@ -363,10 +392,20 @@ class GemaMemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
     }
 
     @Synchronized
-    fun listRecentMemories(limit: Int = 30): List<Map<String, Any?>> {
+    fun listRecentMemories(
+        limit: Int = 30,
+        includeExpired: Boolean = true
+    ): List<Map<String, Any?>> {
         val out = mutableListOf<Map<String, Any?>>()
+        val where = if (includeExpired) {
+            ""
+        } else {
+            "WHERE (expires_at IS NULL OR expires_at > ${System.currentTimeMillis()}) "
+        }
         readableDatabase.rawQuery(
-            "SELECT id, category, content, tags, importance, created_at FROM memories ORDER BY updated_at DESC LIMIT ?",
+            "SELECT id, category, content, tags, importance, created_at, " +
+                "updated_at, expires_at, pinned, source FROM memories " +
+                where + "ORDER BY pinned DESC, updated_at DESC LIMIT ?",
             arrayOf(limit.toString())
         ).use { c ->
             while (c.moveToNext()) {
@@ -377,12 +416,81 @@ class GemaMemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
                         "content" to c.getString(2),
                         "tags" to c.getString(3),
                         "importance" to c.getInt(4),
-                        "createdAt" to c.getLong(5)
+                        "createdAt" to c.getLong(5),
+                        "updatedAt" to c.getLong(6),
+                        "expiresAt" to if (c.isNull(7)) null else c.getLong(7),
+                        "pinned" to (c.getInt(8) == 1),
+                        "source" to (c.getString(9) ?: "")
                     )
                 )
             }
         }
         return out
+    }
+
+    /** Edit a memory in place; vectors are recomputed so recall follows
+     *  the new text. Without an API key the cloud vector is cleared
+     *  (stale) and local-vector search keeps working. */
+    @Synchronized
+    fun updateMemory(
+        id: Long,
+        content: String,
+        category: String,
+        tags: String,
+        importance: Int,
+        expiresAt: Long?,
+        clearExpiry: Boolean,
+        pinned: Boolean,
+        apiKey: String? = null
+    ): Boolean {
+        val clean = content.trim()
+        if (clean.isEmpty()) return false
+        val localVec = computeLocalVector("$clean $tags")
+        val apiVec = computeGeminiEmbedding(clean, apiKey)
+        val cv = ContentValues().apply {
+            put("content", clean)
+            put("category", category.trim().ifEmpty { "fact" })
+            put("tags", tags.trim())
+            put("importance", importance.coerceIn(1, 5))
+            put("local_vec", floatArrayToJson(localVec))
+            if (apiVec != null) {
+                put("api_vec", floatArrayToJson(apiVec))
+            } else {
+                putNull("api_vec")
+            }
+            put("updated_at", System.currentTimeMillis())
+            if (clearExpiry) {
+                putNull("expires_at")
+            } else if (expiresAt != null && expiresAt > 0) {
+                put("expires_at", expiresAt)
+            }
+            put("pinned", if (pinned) 1 else 0)
+        }
+        return writableDatabase.update(
+            "memories", cv, "id = ?", arrayOf(id.toString())
+        ) > 0
+    }
+
+    @Synchronized
+    fun setMemoryPinned(id: Long, pinned: Boolean): Boolean {
+        val cv = ContentValues().apply { put("pinned", if (pinned) 1 else 0) }
+        return writableDatabase.update(
+            "memories", cv, "id = ?", arrayOf(id.toString())
+        ) > 0
+    }
+
+    @Synchronized
+    fun deleteExpiredMemories(nowMs: Long = System.currentTimeMillis()): Int {
+        return writableDatabase.delete(
+            "memories",
+            "expires_at IS NOT NULL AND expires_at <= ? AND pinned = 0",
+            arrayOf(nowMs.toString())
+        )
+    }
+
+    @Synchronized
+    fun deleteAllMemories(): Int {
+        return writableDatabase.delete("memories", null, null)
     }
 
     @Synchronized
@@ -684,7 +792,7 @@ class GemaMemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
         if (profile.isNotEmpty()) {
             lines.add("User Profile Facts: " + profile.entries.joinToString("; ") { "${it.key}=${it.value}" })
         }
-        val recent = listRecentMemories(12)
+        val recent = listRecentMemories(12, includeExpired = false)
         if (recent.isNotEmpty()) {
             lines.add("Recent/Important Memories:")
             for (m in recent) {

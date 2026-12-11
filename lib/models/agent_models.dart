@@ -156,6 +156,8 @@ class AgentSettings {
   final bool offlineHinglishEnabled;
   final bool offlineForceMode;
   final bool offlineTtsEnabled;
+  final bool memoryAutoDeleteExpired;
+  final bool memoryBackupReminder;
 
   const AgentSettings({
     this.apiKey = '',
@@ -195,6 +197,8 @@ class AgentSettings {
     this.offlineHinglishEnabled = true,
     this.offlineForceMode = false,
     this.offlineTtsEnabled = true,
+    this.memoryAutoDeleteExpired = false,
+    this.memoryBackupReminder = true,
   });
 
   static const List<String> reasoningEfforts = ['low', 'medium', 'high'];
@@ -270,6 +274,8 @@ class AgentSettings {
     bool? offlineHinglishEnabled,
     bool? offlineForceMode,
     bool? offlineTtsEnabled,
+    bool? memoryAutoDeleteExpired,
+    bool? memoryBackupReminder,
   }) {
     return AgentSettings(
       apiKey: apiKey ?? this.apiKey,
@@ -323,6 +329,9 @@ class AgentSettings {
           offlineHinglishEnabled ?? this.offlineHinglishEnabled,
       offlineForceMode: offlineForceMode ?? this.offlineForceMode,
       offlineTtsEnabled: offlineTtsEnabled ?? this.offlineTtsEnabled,
+      memoryAutoDeleteExpired:
+          memoryAutoDeleteExpired ?? this.memoryAutoDeleteExpired,
+      memoryBackupReminder: memoryBackupReminder ?? this.memoryBackupReminder,
     );
   }
 
@@ -393,6 +402,8 @@ class AgentSettings {
         'offlineHinglishEnabled': offlineHinglishEnabled,
         'offlineForceMode': offlineForceMode,
         'offlineTtsEnabled': offlineTtsEnabled,
+        'memoryAutoDeleteExpired': memoryAutoDeleteExpired,
+        'memoryBackupReminder': memoryBackupReminder,
       };
 
   factory AgentSettings.fromJsonString(String raw) {
@@ -452,6 +463,9 @@ class AgentSettings {
           (map['offlineHinglishEnabled'] as bool?) ?? true,
       offlineForceMode: (map['offlineForceMode'] as bool?) ?? false,
       offlineTtsEnabled: (map['offlineTtsEnabled'] as bool?) ?? true,
+      memoryAutoDeleteExpired:
+          (map['memoryAutoDeleteExpired'] as bool?) ?? false,
+      memoryBackupReminder: (map['memoryBackupReminder'] as bool?) ?? true,
     );
   }
 }

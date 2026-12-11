@@ -787,6 +787,9 @@ class DeviceBridge {
     int importance = 3,
     String tags = '',
     String? apiKey,
+    int? expiresAtMs,
+    bool pinned = false,
+    String source = '',
   }) async {
     final res = await _control.invokeMapMethod<String, dynamic>('saveMemory', {
       'content': content,
@@ -794,6 +797,9 @@ class DeviceBridge {
       'importance': importance,
       'tags': tags,
       'apiKey': apiKey,
+      'expiresAt': expiresAtMs,
+      'pinned': pinned,
+      'source': source,
     });
     return res ?? {'ok': false};
   }
@@ -827,6 +833,56 @@ class DeviceBridge {
       {'id': id},
     );
     return res ?? {'ok': false};
+  }
+
+  Future<Map<String, dynamic>> updateMemory({
+    required int id,
+    required String content,
+    String category = 'fact',
+    String tags = '',
+    int importance = 3,
+    int? expiresAtMs,
+    bool clearExpiry = false,
+    bool pinned = false,
+    String? apiKey,
+  }) async {
+    final res = await _control.invokeMapMethod<String, dynamic>(
+      'updateMemory',
+      {
+        'id': id,
+        'content': content,
+        'category': category,
+        'tags': tags,
+        'importance': importance,
+        'expiresAt': expiresAtMs,
+        'clearExpiry': clearExpiry,
+        'pinned': pinned,
+        'apiKey': apiKey,
+      },
+    );
+    return res ?? {'ok': false};
+  }
+
+  Future<Map<String, dynamic>> setMemoryPinned(int id, bool pinned) async {
+    final res = await _control.invokeMapMethod<String, dynamic>(
+      'setMemoryPinned',
+      {'id': id, 'pinned': pinned},
+    );
+    return res ?? {'ok': false};
+  }
+
+  Future<Map<String, dynamic>> deleteExpiredMemories() async {
+    final res = await _control.invokeMapMethod<String, dynamic>(
+      'deleteExpiredMemories',
+    );
+    return res ?? {'ok': false, 'deleted': 0};
+  }
+
+  Future<Map<String, dynamic>> deleteAllMemories() async {
+    final res = await _control.invokeMapMethod<String, dynamic>(
+      'deleteAllMemories',
+    );
+    return res ?? {'ok': false, 'deleted': 0};
   }
 
   Future<Map<String, dynamic>> setUserProfile({

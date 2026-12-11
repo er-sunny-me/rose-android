@@ -1037,9 +1037,12 @@ class MainActivity : FlutterActivity() {
                 val importance = call.argument<Int>("importance") ?: 3
                 val tags = call.argument<String>("tags") ?: ""
                 val apiKey = call.argument<String>("apiKey")
+                val expiresAt = call.argument<Number>("expiresAt")?.toLong()
+                val pinned = call.argument<Boolean>("pinned") ?: false
+                val source = call.argument<String>("source") ?: ""
                 Thread {
                     val res = GemaMemoryDb.getInstance(applicationContext)
-                        .saveMemory(content, category, importance, tags, apiKey)
+                        .saveMemory(content, category, importance, tags, apiKey, expiresAt, pinned, source)
                     mainHandler.post { result.success(res) }
                 }.start()
             }
@@ -1063,6 +1066,36 @@ class MainActivity : FlutterActivity() {
                 val id = (call.argument<Number>("id")?.toLong()) ?: 0L
                 val ok = GemaMemoryDb.getInstance(applicationContext).deleteMemory(id)
                 result.success(mapOf("ok" to ok, "id" to id))
+            }
+            "updateMemory" -> {
+                val id = (call.argument<Number>("id")?.toLong()) ?: 0L
+                val content = call.argument<String>("content") ?: ""
+                val category = call.argument<String>("category") ?: "fact"
+                val tags = call.argument<String>("tags") ?: ""
+                val importance = call.argument<Int>("importance") ?: 3
+                val expiresAt = call.argument<Number>("expiresAt")?.toLong()
+                val clearExpiry = call.argument<Boolean>("clearExpiry") ?: false
+                val pinned = call.argument<Boolean>("pinned") ?: false
+                val apiKey = call.argument<String>("apiKey")
+                Thread {
+                    val ok = GemaMemoryDb.getInstance(applicationContext)
+                        .updateMemory(id, content, category, tags, importance, expiresAt, clearExpiry, pinned, apiKey)
+                    mainHandler.post { result.success(mapOf("ok" to ok, "id" to id)) }
+                }.start()
+            }
+            "setMemoryPinned" -> {
+                val id = (call.argument<Number>("id")?.toLong()) ?: 0L
+                val pinned = call.argument<Boolean>("pinned") ?: false
+                val ok = GemaMemoryDb.getInstance(applicationContext).setMemoryPinned(id, pinned)
+                result.success(mapOf("ok" to ok, "id" to id, "pinned" to pinned))
+            }
+            "deleteExpiredMemories" -> {
+                val count = GemaMemoryDb.getInstance(applicationContext).deleteExpiredMemories()
+                result.success(mapOf("ok" to true, "deleted" to count))
+            }
+            "deleteAllMemories" -> {
+                val count = GemaMemoryDb.getInstance(applicationContext).deleteAllMemories()
+                result.success(mapOf("ok" to true, "deleted" to count))
             }
             "setUserProfile" -> {
                 val key = call.argument<String>("key") ?: ""
