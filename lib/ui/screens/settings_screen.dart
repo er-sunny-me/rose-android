@@ -23,6 +23,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _obscureIncKey = true;
   bool _obscureTavilyKey = true;
 
+  // Last value synced from loaded settings per field. A field whose
+  // text still equals its synced value has not been edited by the
+  // user, so it is safe to refresh when settings finish loading.
+  final Map<TextEditingController, String> _synced = {};
+
+  List<(TextEditingController, String)> _fieldValues() {
+    final s = widget.controller.settings;
+    return [
+      (_apiKeyCtrl, s.apiKey),
+      (_customModelCtrl, s.modelId),
+      (_inceptionKeyCtrl, s.inceptionApiKey),
+      (_tavilyKeyCtrl, s.tavilyApiKey),
+      (_pcUrlCtrl, s.pcBridgeUrl),
+      (_pcTokenCtrl, s.pcBridgeToken),
+    ];
+  }
+
+  void _syncFieldsFromSettings() {
+    for (final (ctrl, value) in _fieldValues()) {
+      if (ctrl.text == (_synced[ctrl] ?? '') && ctrl.text != value) {
+        ctrl.text = value;
+      }
+      if (ctrl.text == value) _synced[ctrl] = value;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -37,10 +63,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         TextEditingController(text: widget.controller.settings.pcBridgeUrl);
     _pcTokenCtrl =
         TextEditingController(text: widget.controller.settings.pcBridgeToken);
+    for (final (ctrl, value) in _fieldValues()) {
+      _synced[ctrl] = value;
+    }
+    // Settings load asynchronously; refresh untouched fields when
+    // they arrive so saved keys never look empty (and get wiped).
+    widget.controller.addListener(_syncFieldsFromSettings);
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_syncFieldsFromSettings);
     _apiKeyCtrl.dispose();
     _customModelCtrl.dispose();
     _inceptionKeyCtrl.dispose();
@@ -51,15 +84,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _saveApiKey() async {
-    final s = widget.controller.settings.copyWith(
-      apiKey: _apiKeyCtrl.text.trim(),
-      modelId: _customModelCtrl.text.trim().isEmpty
-          ? widget.controller.settings.modelId
-          : _customModelCtrl.text.trim(),
-      inceptionApiKey: _inceptionKeyCtrl.text.trim(),
-      tavilyApiKey: _tavilyKeyCtrl.text.trim(),
-      pcBridgeUrl: _pcUrlCtrl.text.trim(),
-      pcBridgeToken: _pcTokenCtrl.text.trim(),
+    final current = widget.controller.settings;
+    String keepIfEmpty(String field, String existing) =>
+        field.trim().isEmpty ? existing : field.trim();
+    final s = current.copyWith(
+      apiKey: keepIfEmpty(_apiKeyCtrl.text, current.apiKey),
+      modelId: keepIfEmpty(_customModelCtrl.text, current.modelId),
+      inceptionApiKey: keepIfEmpty(_inceptionKeyCtrl.text, current.inceptionApiKey),
+      tavilyApiKey: keepIfEmpty(_tavilyKeyCtrl.text, current.tavilyApiKey),
+      pcBridgeUrl: keepIfEmpty(_pcUrlCtrl.text, current.pcBridgeUrl),
+      pcBridgeToken: keepIfEmpty(_pcTokenCtrl.text, current.pcBridgeToken),
     );
     await widget.controller.updateSettings(s);
     if (!mounted) return;
@@ -317,7 +351,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Apni Gemini API key, Live model, aur voice behavior configure karein.',
+            'Apni Gemini API key, Live model, aur voice behavior configure karein. Koi key field khali chhoda to purani saved key hi rahegi, mitegi nahi.',
             style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
           ),
           const SizedBox(height: 16),

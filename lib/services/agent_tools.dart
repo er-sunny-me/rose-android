@@ -901,6 +901,67 @@ class ToolExecutor {
   final TriageNotificationsHandler? onTriageNotifications;
   bool _recoveringPopup = false;
   String _lastKnownPackage = '';
+
+  /// Elements from the last screen read, used to resolve what a
+  /// tap_element/tap_coordinates call will actually press so the
+  /// safety classifier sees the real target label.
+  List<Map<String, dynamic>> _lastElements = const [];
+
+  void _rememberScreen(Map<String, dynamic> state) {
+    final pkg = state['packageName']?.toString() ?? '';
+    if (pkg.isNotEmpty) _lastKnownPackage = pkg;
+    final elements = state['elements'];
+    if (elements is List) {
+      _lastElements = elements
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+  }
+
+  String _elementLabel(Map<String, dynamic> e) =>
+      '${e['text'] ?? ''} ${e['desc'] ?? ''}'.trim();
+
+  /// Returns (label, resolved) for a tap call.
+  (String, bool) _resolveTapTarget(
+    String name,
+    Map<String, dynamic> args,
+  ) {
+    if (name == 'tap_element') {
+      final elementId = args['elementId']?.toString() ?? '';
+      if (elementId.isEmpty) return ('', true);
+      for (final e in _lastElements) {
+        if (e['id']?.toString() == elementId) {
+          return (_elementLabel(e), true);
+        }
+      }
+      return ('', false);
+    }
+    if (name == 'tap_coordinates') {
+      final x = _toDouble(args['x'], fallback: -1);
+      final y = _toDouble(args['y'], fallback: -1);
+      Map<String, dynamic>? best;
+      var bestArea = double.infinity;
+      for (final e in _lastElements) {
+        final bounds = e['bounds'];
+        if (bounds is! List || bounds.length != 4) continue;
+        final l = _toDouble(bounds[0]);
+        final t = _toDouble(bounds[1]);
+        final r = _toDouble(bounds[2]);
+        final b = _toDouble(bounds[3]);
+        if (x >= l && x <= r && y >= t && y <= b) {
+          final area = (r - l) * (b - t);
+          if (area < bestArea) {
+            bestArea = area;
+            best = e;
+          }
+        }
+      }
+      if (best != null) return (_elementLabel(best), true);
+      return ('', true);
+    }
+    return ('', true);
+  }
   DateTime? _lastBiometricOkAt;
   String _lastBiometricKey = '';
 
@@ -1001,10 +1062,13 @@ class ToolExecutor {
     String name,
     Map<String, dynamic> args,
   ) async {
+    final (targetLabel, targetResolved) = _resolveTapTarget(name, args);
     final decision = ActionSafety.classify(
       name,
       args,
       currentPackage: _lastKnownPackage,
+      targetLabel: targetLabel,
+      targetResolved: targetResolved,
     );
 
     if (decision.isBlocked) {
@@ -1076,8 +1140,7 @@ class ToolExecutor {
         final includeShot = (args['includeScreenshot'] as bool?) ?? true;
         final includeAll = (args['includeAll'] as bool?) ?? false;
         final state = await bridge.getScreenState(includeAll: includeAll);
-        final pkg = state['packageName']?.toString() ?? '';
-        if (pkg.isNotEmpty) _lastKnownPackage = pkg;
+        _rememberScreen(state);
         if (includeShot && shouldSendScreenshots()) {
           await _captureAndPushFrame();
         }
@@ -1587,8 +1650,7 @@ class ToolExecutor {
     await Future.delayed(const Duration(milliseconds: 450));
     final after = await bridge.getScreenState();
     res['screenAfter'] = after;
-    final pkg = after['packageName']?.toString() ?? '';
-    if (pkg.isNotEmpty) _lastKnownPackage = pkg;
+    _rememberScreen(after);
     if (shouldSendScreenshots()) {
       await _captureAndPushFrame();
     }

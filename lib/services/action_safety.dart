@@ -259,10 +259,18 @@ class ActionSafety {
 
   /// Classify one tool call. [currentPackage] is the foreground app from
   /// the last screen read, used to spot banking/UPI contexts.
+  /// [targetLabel] is the resolved on-screen label of a tap target
+  /// (element text/contentDescription from the last screen tree), so
+  /// tapping "Pay Now" by elementId or coordinates is classified by
+  /// what is actually tapped, not only by the model's query text.
+  /// [targetResolved] is false when an elementId tap could not be
+  /// matched to the last screen tree.
   static SafetyDecision classify(
     String toolName,
     Map<String, dynamic> args, {
     String currentPackage = '',
+    String targetLabel = '',
+    bool targetResolved = true,
   }) {
     final summary = describe(toolName, args);
     SafetyDecision decision(
@@ -284,7 +292,8 @@ class ActionSafety {
     switch (toolName) {
       case 'tap_element':
         final query = args['query']?.toString() ?? '';
-        if (_blockedTapPattern.hasMatch(query)) {
+        final label = '$query $targetLabel';
+        if (_blockedTapPattern.hasMatch(label)) {
           return decision(
             ActionTier.blocked,
             'Rose never completes payments or destructive account/device '
@@ -298,21 +307,42 @@ class ActionSafety {
             alwaysConfirm: true,
           );
         }
-        if (_confirmTapPattern.hasMatch(query)) {
+        if (_confirmTapPattern.hasMatch(label)) {
           return decision(
             ActionTier.confirm,
             'This tap sends, deletes, grants or confirms something.',
             category: SafetyCategory.send,
           );
         }
+        if (!targetResolved && query.trim().isEmpty) {
+          return decision(
+            ActionTier.confirm,
+            'Rose could not verify what this element tap will press '
+            '(not in the last screen read), so it asks first.',
+          );
+        }
         return decision(ActionTier.safe, 'Ordinary in-app navigation tap.');
 
       case 'tap_coordinates':
+        if (_blockedTapPattern.hasMatch(targetLabel)) {
+          return decision(
+            ActionTier.blocked,
+            'Rose never completes payments or destructive account/device '
+            'actions herself. The user does this step manually.',
+          );
+        }
         if (inFinancialApp) {
           return decision(
             ActionTier.confirm,
             'This tap is inside a banking/UPI app.',
             alwaysConfirm: true,
+          );
+        }
+        if (_confirmTapPattern.hasMatch(targetLabel)) {
+          return decision(
+            ActionTier.confirm,
+            'This tap sends, deletes, grants or confirms something.',
+            category: SafetyCategory.send,
           );
         }
         return decision(ActionTier.safe, 'Ordinary in-app navigation tap.');

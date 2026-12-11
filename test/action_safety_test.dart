@@ -226,6 +226,63 @@ void main() {
       );
     });
 
+    test('tap target label drives classification (elementId/coords)', () {
+      // "Pay Now" tapped by elementId: blocked even with empty query.
+      expect(
+        ActionSafety.classify(
+          'tap_element',
+          {'elementId': 'e5'},
+          targetLabel: 'Pay Now',
+        ).tier,
+        ActionTier.blocked,
+      );
+      // "Send" tapped by coordinates: confirm.
+      expect(
+        ActionSafety.classify(
+          'tap_coordinates',
+          {'x': 500, 'y': 900},
+          targetLabel: 'Send',
+        ).tier,
+        ActionTier.confirm,
+      );
+      // "Delete" by elementId: confirm.
+      expect(
+        ActionSafety.classify(
+          'tap_element',
+          {'elementId': 'e9'},
+          targetLabel: 'Delete chat',
+        ).tier,
+        ActionTier.confirm,
+      );
+      // Ordinary label stays safe.
+      expect(
+        ActionSafety.classify(
+          'tap_element',
+          {'elementId': 'e2'},
+          targetLabel: 'Chats',
+        ).tier,
+        ActionTier.safe,
+      );
+      // Unresolved elementId with no query: confirm (cannot verify).
+      expect(
+        ActionSafety.classify(
+          'tap_element',
+          {'elementId': 'e99'},
+          targetResolved: false,
+        ).tier,
+        ActionTier.confirm,
+      );
+      // Unresolved but with a benign query: still classified by query.
+      expect(
+        ActionSafety.classify(
+          'tap_element',
+          {'elementId': 'e99', 'query': 'Chats'},
+          targetResolved: false,
+        ).tier,
+        ActionTier.safe,
+      );
+    });
+
     test('unknown tools are blocked by default', () {
       final decision = ActionSafety.classify('some_future_tool', {});
       expect(decision.tier, ActionTier.blocked);
