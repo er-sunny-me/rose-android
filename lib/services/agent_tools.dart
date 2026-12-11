@@ -6,6 +6,7 @@ import 'device_bridge.dart';
 import 'injection_guard.dart';
 import 'morning_brief.dart';
 import 'research_service.dart';
+import 'skills.dart';
 import 'vision_helper.dart';
 import 'xyz_ide.dart';
 
@@ -1693,6 +1694,16 @@ class ToolExecutor {
 
       case 'xyz_job_status':
         return _xyz.jobStatus(args['jobId']?.toString());
+
+      case 'manage_skills':
+        final registry = SkillsRegistry.instance;
+        await registry.ensureLoaded();
+        return switch (args['action']?.toString() ?? 'list') {
+          'activate' => registry.activate(args['name']?.toString() ?? ''),
+          'deactivate' =>
+            registry.deactivate(args['name']?.toString() ?? ''),
+          _ => registry.listJson(),
+        };
 
       case 'xyz_open_terminal':
         return _xyz.openTerminal(
