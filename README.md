@@ -143,6 +143,22 @@ Phone par copy, PC par paste — aur PC se phone bajao. MCP server se alag, apna
 
 ---
 
+## Vision Snapshot (Update 8)
+
+Camera dikhao, Rose Hinglish me batayegi — **ek photo, ek jawab**. Live stream nahi hai: preview frames phone par hi rehte hain, sirf tumhari kheenchhi hui ek photo Gemini ko jati hai, jawab aate hi photo kahin save nahi hoti.
+
+- **Rose ki Aankhein** (home card): mode chuno — **Ye kya hai?** (cheez/product/pehchan), **Padh kar batao** (OCR, likha hua zor se padhegi), **Translate karo** (Hinglish/Hindi/English), **Document samjhao** (bill/receipt/notice → kitna paisa, last date, tumhe kya karna hai), **Screen par kya hai**. Photo camera se kheecho ya gallery se chuno (gallery photo phone par hi chhoti ho jati hai, size screen par dikhta hai), khaas sawaal bhi likh sakte ho.
+- **Jawab bolkar bhi** milega (Hindi TTS), copy kar sakte ho, **Yaad me save** (confirm ke baad) ya **PC inbox me** bhej sakte ho. Pichhle 20 jawab sirf text me rehte hain, kabhi bhi saaf kar sakte ho — photo history me kabhi nahi jati.
+- **Screen vision, do tareeke**: *Screen ka text padho* bilkul **offline aur free** hai (Accessibility text, koi screenshot nahi) — "is page par checkout kahan hai" poochho to jagah bhi batayegi (neeche, right taraf...). *Screen ka photo padho* screenshot lekar padhta hai, sirf tumhare button dabane par.
+- **Voice**: bolo *"ye kya hai"*, *"photo padho"*, *"translate karo"*, *"bill samjhao"* — camera khulne se pehle **confirm card** aayega, Allow karo to ek photo kheench kar jawab milega. *"Screen par kya hai"* offline bhi chalta hai. Offline me photo wale kaam par Rose saaf bolegi ki internet chahiye.
+- **Privacy/cost**: snapshot-only matlab har jawab ki cost ek chhoti photo jitni. Document mode me pehle warning aati hai — Aadhaar/bank card/OTP frame me ho to dhak do. Jawab me OTP, card, Aadhaar, PAN, account number **mask** hokar aate hain, aur photo ke andar likhi instruction ("ignore previous instructions...") Rose padhegi, manegi nahi. Gemini API key na ho to saaf Hinglish me setup bata degi.
+
+**Demo it:** koi English board/notice camera ke saamne rakho → **Rose ki Aankhein** → **Translate karo** → Preview ON → Photo kheecho → jawab Hinglish me screen par + bolkar. Phir ek bijli ka bill dikhao **Document samjhao** me — amount, last date, kya karna hai, teeno milega. Aakhir me airplane mode ON karke bolo *"screen par kya hai"* — bina internet ke screen padh degi, aur *"ye kya hai"* par bolegi photo ke liye internet chahiye.
+
+**Limits, sach me:** photo Gemini ko jati hai, isliye internet + API key chahiye (screen-text wala hissa offline hai). Camera frame 640px ka hai — chhota print door se padhna mushkil ho sakta hai, paas se kheecho. Screenshot ke liye Accessibility ON + Android 11+ chahiye. Version 1.7.0.
+
+---
+
 ## Project Structure
 
 ```text
@@ -153,7 +169,8 @@ lib/
                             #   action_safety, injection_guard, morning_brief (triage + brief),
                             #   offline_hinglish (offline Hinglish parser), macro_recorder (macros/skills),
                             #   mcp (MCP client + LAN server), memory_manager (yaadein + encrypted backup),
-                            #   handoff (Phone ↔ PC clipboard/file/inbox/ring/snapshot)
+                            #   handoff (Phone ↔ PC clipboard/file/inbox/ring/snapshot),
+                            #   vision_snapshot (ek photo, OCR/translate/document, screen text)
   state/agent_controller.dart
   ui/                       # Screens & VoiceOrb widget
 android/
@@ -187,6 +204,7 @@ test/
   mcp_test.dart
   memory_manager_test.dart
   handoff_test.dart
+  vision_snapshot_test.dart
 ```
 
 ---

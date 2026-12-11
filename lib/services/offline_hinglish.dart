@@ -10,6 +10,9 @@
 /// prefer-offline) via the device bridge; this parser is deliberately
 /// tolerant of how that recognizer writes Hinglish — "torch jalao",
 /// "टॉर्च जलाओ" and "flashlight on karo" all land on the same intent.
+library;
+
+import 'vision_snapshot.dart';
 enum OfflineIntent {
   torch,
   alarm,
@@ -33,6 +36,8 @@ enum OfflineIntent {
   handoffInbox,
   handoffRingGuide,
   handoffRingStop,
+  vision,
+  visionScreen,
   help,
   unknown,
 }
@@ -96,6 +101,8 @@ class OfflineHinglishParser {
     'PC par bhej do https://example.com',
     'PC se kya aaya hai?',
     'Phone bajao',
+    'Screen par kya hai?',
+    'Ye kya hai?',
   ];
 
   static const String helpText =
@@ -106,7 +113,8 @@ class OfflineHinglishParser {
       'yaadein batana ("kya yaad hai tumhe"), nayi baat yaad rakhna '
       '("yaad rakho ...") aur bhoolna ("bhool jao ...", confirm ke baad), '
       'PC par link/note bhejna ("PC par bhej do ...") aur PC se aaya '
-      'hua padhna ("PC se kya aaya hai"), '
+      'hua padhna ("PC se kya aaya hai"), screen ka text padhna '
+      '("screen par kya hai"), photo dekhne ke liye internet chahiye, '
       'aur call karna — call se pehle main hamesha confirm karungi. '
       'Example bolo: "torch jalao", "subah saat baje ka alarm lagao", '
       '"WhatsApp kholo", ya "battery kitni hai".';
@@ -161,6 +169,23 @@ class OfflineHinglishParser {
         phrase('commands batao') ||
         phrase('offline me kya')) {
       return make(OfflineIntent.help, spokenHint: helpText);
+    }
+
+    // Vision (Update 8): screen text works offline; camera photo
+    // needs internet (one Gemini call), so explain instead of failing.
+    final visionCommand = VisionCommandParser.parse(text);
+    if (visionCommand != null) {
+      if (visionCommand.needsCamera) {
+        return make(
+          OfflineIntent.vision,
+          slots: {'visionMode': visionCommand.mode.name},
+          spokenHint: VisionCommandParser.offlineExplain,
+        );
+      }
+      return make(
+        OfflineIntent.visionScreen,
+        slots: {'query': visionCommand.query},
+      );
     }
 
     // Macros (Update 4): exact trigger phrases are matched by the
@@ -883,6 +908,18 @@ class OfflineHinglishParser {
   /// (contact/app names) pass through unchanged.
   static const Map<String, String> _devanagariWords = {
     'टॉर्च': 'torch',
+    'ये': 'ye',
+    'यह': 'ye',
+    'फोटो': 'photo',
+    'पढ़ो': 'padho',
+    'पढ़कर': 'padh',
+    'स्क्रीन': 'screen',
+    'कहाँ': 'kahan',
+    'सामने': 'saamne',
+    'देखो': 'dekho',
+    'दस्तावेज़': 'document',
+    'समझाओ': 'samjhao',
+    'लिखा': 'likha',
     'फ्लैशलाइट': 'flashlight',
     'चालू': 'chalu',
     'बंद': 'band',

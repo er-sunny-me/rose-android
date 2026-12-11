@@ -809,6 +809,64 @@ class AgentTools {
           }
         },
         {
+          'name': 'vision_describe',
+          'description':
+              'Take ONE camera snapshot (user confirm card first) and describe what is in front of the phone in Hinglish. Use for "ye kya hai", "saamne kya hai", identifying objects/products. Snapshot only, never a stream.',
+          'parameters': {
+            'type': 'OBJECT',
+            'properties': {
+              'question': {'type': 'STRING', 'description': 'Optional specific question about the photo'},
+              'language': {'type': 'STRING', 'description': 'hinglish (default), hindi, or english'}
+            }
+          }
+        },
+        {
+          'name': 'vision_ocr',
+          'description':
+              'Take ONE camera snapshot (user confirm card first) and read all text in it aloud (OCR) with a short Hinglish summary. Use for "photo padho", "likha kya hai".',
+          'parameters': {
+            'type': 'OBJECT',
+            'properties': {
+              'question': {'type': 'STRING'},
+              'language': {'type': 'STRING', 'description': 'hinglish (default), hindi, or english'}
+            }
+          }
+        },
+        {
+          'name': 'vision_translate',
+          'description':
+              'Take ONE camera snapshot (user confirm card first) and translate the text in it. Use for "translate karo", boards/notices in another language.',
+          'parameters': {
+            'type': 'OBJECT',
+            'properties': {
+              'language': {'type': 'STRING', 'description': 'Target: hinglish (default), hindi, or english'}
+            }
+          }
+        },
+        {
+          'name': 'vision_document',
+          'description':
+              'Take ONE camera snapshot of a document/bill/receipt/notice (user confirm card first) and explain it in Hinglish: what it is, amount, date/last date, what the user must do.',
+          'parameters': {
+            'type': 'OBJECT',
+            'properties': {
+              'question': {'type': 'STRING'},
+              'language': {'type': 'STRING', 'description': 'hinglish (default), hindi, or english'}
+            }
+          }
+        },
+        {
+          'name': 'vision_screen_summary',
+          'description':
+              'Summarize the current screen from accessibility text (offline, free, no screenshot). Optional query finds where something is on the page ("is page par X kahan hai").',
+          'parameters': {
+            'type': 'OBJECT',
+            'properties': {
+              'query': {'type': 'STRING', 'description': 'Optional text to locate on screen'}
+            }
+          }
+        },
+        {
           'name': 'create_smart_routine',
           'description':
               'Create an event-based background smart routine trigger (battery_low, charging_connected, wifi_connected, wifi_disconnected, bluetooth_connected, app_usage_limit). Example: triggerType="battery_low", triggerParam="15" (15%), or triggerType="app_usage_limit", triggerParam="instagram:30" (30 min daily limit).',
@@ -965,6 +1023,18 @@ typedef McpCallToolHandler = Future<Map<String, dynamic>> Function(
 
 /// Refines mcp_call_tool safety using server config (trusted tools,
 /// blocked patterns). Supplied by the controller; model cannot set it.
+/// One user-consented camera snapshot + Gemini vision answer.
+/// [mode] is describe/ocr/translate/document.
+typedef VisionSnapshotHandler = Future<Map<String, dynamic>> Function(
+  String mode,
+  String language,
+  String question,
+);
+
+typedef VisionScreenSummaryHandler = Future<Map<String, dynamic>> Function(
+  String query,
+);
+
 typedef McpCallClassifier = SafetyDecision Function(
   String server,
   String tool,
@@ -997,6 +1067,8 @@ class ToolExecutor {
   final McpListToolsHandler? onMcpListTools;
   final McpCallToolHandler? onMcpCallTool;
   final McpCallClassifier? classifyMcpCall;
+  final VisionSnapshotHandler? onVisionSnapshot;
+  final VisionScreenSummaryHandler? onVisionScreenSummary;
   bool _recoveringPopup = false;
   String _lastKnownPackage = '';
   DateTime? _lastBiometricOkAt;
@@ -1031,6 +1103,8 @@ class ToolExecutor {
     this.onMcpListTools,
     this.onMcpCallTool,
     this.classifyMcpCall,
+    this.onVisionSnapshot,
+    this.onVisionScreenSummary,
   });
 
   Future<Map<String, dynamic>?> _checkBiometricUpiGate(
@@ -1092,6 +1166,11 @@ class ToolExecutor {
     'web_search',
     'get_clipboard',
     'analyze_screen_with_vision',
+    'vision_describe',
+    'vision_ocr',
+    'vision_translate',
+    'vision_document',
+    'vision_screen_summary',
     'search_contacts',
     'wait_seconds',
   };
@@ -1649,6 +1728,25 @@ class ToolExecutor {
         } catch (e) {
           return {'ok': false, 'error': e.toString()};
         }
+
+      case 'vision_describe':
+      case 'vision_ocr':
+      case 'vision_translate':
+      case 'vision_document':
+        if (onVisionSnapshot == null) {
+          return {'ok': false, 'error': 'Vision snapshot unavailable'};
+        }
+        return onVisionSnapshot!(
+          name.replaceFirst('vision_', ''),
+          args['language']?.toString() ?? 'hinglish',
+          args['question']?.toString() ?? '',
+        );
+
+      case 'vision_screen_summary':
+        if (onVisionScreenSummary == null) {
+          return {'ok': false, 'error': 'Screen summary unavailable'};
+        }
+        return onVisionScreenSummary!(args['query']?.toString() ?? '');
 
       case 'create_smart_routine':
         final res = await bridge.createRoutine(

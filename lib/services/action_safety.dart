@@ -245,6 +245,7 @@ class ActionSafety {
     'delegate_background_task',
     'recover_screen_popup',
     'analyze_screen_with_vision',
+    'vision_screen_summary',
     'list_smart_routines',
     'get_app_usage_stats',
     'run_daily_digest',
@@ -490,6 +491,18 @@ class ActionSafety {
           alwaysConfirm: true,
         );
 
+      case 'vision_describe':
+      case 'vision_ocr':
+      case 'vision_translate':
+      case 'vision_document':
+        // One snapshot leaves the phone for Gemini. Camera capture is
+        // always user-consented, like the live camera stream.
+        return decision(
+          ActionTier.confirm,
+          'Ek photo kheench kar Gemini ko bhejni hai jawab ke liye.',
+          alwaysConfirm: true,
+        );
+
       case 'control_camera_vision':
         if (args['enabled'] == true) {
           return decision(
@@ -565,6 +578,14 @@ class ActionSafety {
         return 'Type and send: "${clip(arg('text'))}"';
       case 'force_stop_app':
         return 'Force-stop app: ${arg('app')}';
+      case 'vision_describe':
+        return 'Photo kheench kar batao ye kya hai';
+      case 'vision_ocr':
+        return 'Photo kheench kar likha hua padho';
+      case 'vision_translate':
+        return 'Photo kheench kar translate karo';
+      case 'vision_document':
+        return 'Document ki photo kheench kar samjhao';
       case 'control_camera_vision':
         return 'Turn camera vision ${onOff('enabled')} '
             '(${arg('facing').isEmpty ? 'back' : arg('facing')} camera)';

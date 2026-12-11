@@ -39,6 +39,7 @@ class MainActivity : FlutterActivity() {
         private const val REQ_PERMISSIONS = 1001
         private const val REQ_ASSISTANT_ROLE = 1002
         private const val REQ_PICK_HANDOFF_FILE = 1003
+        private const val REQ_PICK_VISION_IMAGE = 1004
         const val ACTION_ASSIST_WAKE = "com.gema.gema_agent.ASSIST_WAKE"
         const val ACTION_SILENT_CRON = "com.gema.gema_agent.SILENT_CRON"
         const val ACTION_DAILY_DIGEST = "com.gema.gema_agent.DAILY_DIGEST"
@@ -81,6 +82,7 @@ class MainActivity : FlutterActivity() {
     private var pendingPermResult: MethodChannel.Result? = null
     private var pendingRoleResult: MethodChannel.Result? = null
     private var pendingPickResult: MethodChannel.Result? = null
+    private var pendingVisionPickResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -925,6 +927,28 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+            "pickVisionImage" -> {
+                // Update 8: gallery photo for one-shot vision. The picked
+                // image is downscaled natively (max 1024px JPEG) and
+                // returned as base64; nothing is stored.
+                if (pendingVisionPickResult != null) {
+                    result.success(mapOf("ok" to false, "error" to "Picker pehle se khula hai"))
+                } else {
+                    pendingVisionPickResult = result
+                    try {
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                        }
+                        startActivityForResult(intent, REQ_PICK_VISION_IMAGE)
+                    } catch (t: Throwable) {
+                        pendingVisionPickResult = null
+                        result.success(
+                            mapOf("ok" to false, "error" to (t.message ?: "Picker nahi khula"))
+                        )
+                    }
+                }
+            }
             "startFindMyPhone" -> result.success(FindMyPhone.start(this))
             "stopFindMyPhone" -> result.success(FindMyPhone.stop(this))
             "findMyPhoneStatus" ->
@@ -1340,6 +1364,24 @@ class MainActivity : FlutterActivity() {
             // thread; the PC then downloads that copy.
             Thread {
                 val out = copyPickedFileToHandoff(uri)
+                mainHandler.post { pending?.success(out) }
+            }.start()
+        }
+        if (requestCode == REQ_PICK_VISION_IMAGE) {
+            val pending = pendingVisionPickResult
+            pendingVisionPickResult = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null) {
+                pending?.success(mapOf("ok" to false, "cancelled" to true))
+                return
+            }
+            Thread {
+                val b64 = decodeSharedMediaToBase64(uri, "image/jpeg")
+                val out: Map<String, Any?> = if (b64.isNullOrEmpty()) {
+                    mapOf("ok" to false, "error" to "Photo padh nahi payi")
+                } else {
+                    mapOf("ok" to true, "base64" to b64)
+                }
                 mainHandler.post { pending?.success(out) }
             }.start()
         }

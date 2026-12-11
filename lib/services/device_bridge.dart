@@ -543,6 +543,22 @@ class DeviceBridge {
     }
   }
 
+  /// Gallery picker for one-shot vision (Update 8). Native side
+  /// downscales to max 1024px JPEG and returns {ok, base64}; the
+  /// photo is not stored anywhere.
+  Future<Map<String, dynamic>> pickVisionImage() async {
+    try {
+      final res = await _control.invokeMapMethod<String, dynamic>(
+        'pickVisionImage',
+      );
+      return res ?? {'ok': false};
+    } on MissingPluginException {
+      return {'ok': false, 'error': 'Native side unavailable'};
+    } on PlatformException catch (e) {
+      return {'ok': false, 'error': e.message};
+    }
+  }
+
   Future<bool> startFindMyPhone() async {
     try {
       final res = await _control.invokeMapMethod<String, dynamic>(
