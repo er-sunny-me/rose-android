@@ -932,7 +932,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           const SizedBox(height: 14),
 
-          // Phone -> PC LAN Bridge
+          // PC Agent Link (Tailscale)
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -944,20 +944,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Phone -> PC LAN Bridge (Optional)',
+                  'PC Agent Link - Tailscale (Optional)',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Same Wi-Fi ya Tailscale par PC Rose Agent ko command bhejne ke liye endpoint configure karein.',
+                  'Phone wali Rose PC wali Rose ko Tailscale par task/message bhej sakegi. PC par Settings -> Agent Link ON karke token generate karein, phir yahan PC ka Tailscale IP aur wahi token daalein. Phone par Tailscale app connected hona chahiye.',
                   style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _pcUrlCtrl,
                   decoration: InputDecoration(
-                    labelText: 'PC Bridge URL',
-                    hintText: 'http://192.168.1.5:8765',
+                    labelText: 'PC Tailscale IP / naam',
+                    hintText: '100.117.140.80 ya xyz.tailnet.ts.net',
                     filled: true,
                     fillColor: const Color(0xFF0B0F19),
                     border: OutlineInputBorder(
@@ -970,7 +970,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   controller: _pcTokenCtrl,
                   obscureText: true,
                   decoration: InputDecoration(
-                    labelText: 'Bridge Auth Token (Optional)',
+                    labelText: 'Pairing Token',
                     filled: true,
                     fillColor: const Color(0xFF0B0F19),
                     border: OutlineInputBorder(
@@ -985,7 +985,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: FilledButton.icon(
                         onPressed: _saveApiKey,
                         icon: const Icon(Icons.save_rounded, size: 17),
-                        label: const Text('Save Bridge'),
+                        label: const Text('Save Agent Link'),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -999,8 +999,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               SnackBar(
                                 content: Text(
                                   res['ok'] == true
-                                      ? 'PC Bridge reachable!'
-                                      : 'Bridge check: ${res['error']}',
+                                      ? (res['message']?.toString() ??
+                                          'PC agent mil gaya!')
+                                      : 'Agent Link check: ${res['error']}',
                                 ),
                               ),
                             );

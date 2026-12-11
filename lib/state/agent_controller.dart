@@ -10,6 +10,7 @@ import '../services/morning_brief.dart';
 import '../services/device_bridge.dart';
 import '../services/gemini_live_client.dart';
 import '../services/inception_client.dart';
+import '../services/agent_link_client.dart';
 import '../services/vision_helper.dart';
 
 /// A confirm-tier action waiting for the user to tap Allow/Deny on the
@@ -1929,11 +1930,29 @@ Do NOT save trivial greetings, one-off UI clicks, or already-known facts. If not
     sendTextCommand(instr);
   }
 
+  /// Settings "Test PC Link": Agent Link hello + status, with a
+  /// human-readable summary for the snackbar.
   Future<Map<String, dynamic>> testPcBridge() async {
-    return PcBridgeClient.ping(
+    final hello = await AgentLinkClient.hello(
       url: _settings.pcBridgeUrl,
       token: _settings.pcBridgeToken,
     );
+    if (hello['ok'] != true) return hello;
+    final status = await AgentLinkClient.status(
+      url: _settings.pcBridgeUrl,
+      token: _settings.pcBridgeToken,
+    );
+    final name = hello['name']?.toString() ?? 'Rose';
+    final device = hello['device']?.toString() ?? '';
+    final state = status['state']?.toString() ?? '';
+    return {
+      'ok': true,
+      'message':
+          'PC agent mil gaya: $name${device.isEmpty ? '' : ' ($device)'}'
+          '${state.isEmpty ? '' : ' - state: $state'}',
+      'hello': hello,
+      'status': status,
+    };
   }
 
   Future<void> addMemoryNote(String content,

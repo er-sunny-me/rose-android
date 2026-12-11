@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'action_safety.dart';
+import 'agent_link_client.dart';
 import 'device_bridge.dart';
 import 'injection_guard.dart';
 import 'morning_brief.dart';
@@ -771,14 +772,16 @@ class AgentTools {
         },
         {
           'name': 'send_pc_command',
-          'description': 'Send a command/task or URL to the user\'s paired Windows PC Agent over LAN Wi-Fi bridge.',
+          'description':
+              'Send a task/message to the user\'s PC agent (Rose on Windows) over Agent Link on the private Tailscale network, and return its reply. Use for anything on the PC: open apps/URLs, files, coding, PC status. Dangerous PC actions still ask the user on the PC.',
           'parameters': {
             'type': 'OBJECT',
             'properties': {
               'command': {'type': 'STRING'},
               'action': {
                 'type': 'STRING',
-                'description': 'run_task, open_url, clipboard_push, or status'
+                'description':
+                    'run_task (default), message, open_url, clipboard_push, or status'
               }
             },
             'required': ['command']
@@ -1474,11 +1477,23 @@ class ToolExecutor {
 
       case 'send_pc_command':
         final cfg = getPcBridgeConfig?.call() ?? {};
-        return PcBridgeClient.sendCommand(
-          url: cfg['url'] ?? '',
-          token: cfg['token'] ?? '',
-          command: args['command']?.toString() ?? '',
-          action: args['action']?.toString() ?? 'run_task',
+        final pcUrl = cfg['url'] ?? '';
+        final pcToken = cfg['token'] ?? '';
+        final pcCommand = args['command']?.toString() ?? '';
+        final pcAction = args['action']?.toString() ?? 'run_task';
+        if (pcAction == 'status') {
+          return AgentLinkClient.status(url: pcUrl, token: pcToken);
+        }
+        final pcText = switch (pcAction) {
+          'open_url' => 'PC par ye URL kholo: $pcCommand',
+          'clipboard_push' => 'PC clipboard par ye text copy karo: $pcCommand',
+          _ => pcCommand,
+        };
+        return AgentLinkClient.sendTask(
+          url: pcUrl,
+          token: pcToken,
+          text: pcText,
+          asMessage: pcAction == 'message',
         );
 
       case 'run_daily_digest':
