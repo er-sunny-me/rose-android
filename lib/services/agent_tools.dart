@@ -385,6 +385,27 @@ class AgentTools {
           }
         },
         {
+          'name': 'list_macros',
+          'description':
+              'List the user\'s recorded macros/skills (name, trigger phrases, step count, safety tier). Use when the user asks "mere macros batao" or what macros exist. Read-only.',
+          'parameters': {'type': 'OBJECT', 'properties': {}}
+        },
+        {
+          'name': 'run_macro',
+          'description':
+              'Run one of the user\'s recorded macros by name or trigger phrase (e.g. "video mode"). Steps replay element-based through the same safety tiers: if the macro contains a confirm-tier step (send/delete/call) the user is asked once before it runs, blocked steps (payment/OTP) refuse. Use when the user says a macro trigger phrase or "macro chalao <name>". Report the result message honestly, including which step failed.',
+          'parameters': {
+            'type': 'OBJECT',
+            'properties': {
+              'name': {
+                'type': 'STRING',
+                'description': 'Macro name or trigger phrase the user said.'
+              }
+            },
+            'required': ['name']
+          }
+        },
+        {
           'name': 'reply_to_notification',
           'description':
               'Send a direct reply to a notification using its key from get_notifications.',
@@ -875,6 +896,9 @@ typedef TriageNotificationsHandler = Future<Map<String, dynamic>> Function(
   bool includePromo,
 );
 
+typedef RunMacroHandler = Future<Map<String, dynamic>> Function(String name);
+typedef ListMacrosHandler = Future<Map<String, dynamic>> Function();
+
 class ToolExecutor {
   final DeviceBridge bridge;
   final bool Function() shouldSendScreenshots;
@@ -896,6 +920,8 @@ class ToolExecutor {
   final SafetyPreferences Function()? getSafetyPreferences;
   final MorningBriefHandler? onMorningBrief;
   final TriageNotificationsHandler? onTriageNotifications;
+  final RunMacroHandler? onRunMacro;
+  final ListMacrosHandler? onListMacros;
   bool _recoveringPopup = false;
   String _lastKnownPackage = '';
   DateTime? _lastBiometricOkAt;
@@ -925,6 +951,8 @@ class ToolExecutor {
     this.getSafetyPreferences,
     this.onMorningBrief,
     this.onTriageNotifications,
+    this.onRunMacro,
+    this.onListMacros,
   });
 
   Future<Map<String, dynamic>?> _checkBiometricUpiGate(
@@ -996,8 +1024,12 @@ class ToolExecutor {
   /// Safety Mode, including Full Access.
   Future<Map<String, dynamic>> execute(
     String name,
-    Map<String, dynamic> args,
-  ) async {
+    Map<String, dynamic> args, {
+    // Set only by the macro replay engine after its one confirm card for
+    // the whole macro. Model tool calls never set this; an args flag with
+    // a similar name is ignored.
+    bool macroPreapproved = false,
+  }) async {
     final decision = ActionSafety.classify(
       name,
       args,
@@ -1015,9 +1047,10 @@ class ToolExecutor {
       };
     }
 
-    if (decision.needsConfirmation(
-      getSafetyPreferences?.call() ?? const SafetyPreferences(),
-    )) {
+    if (!macroPreapproved &&
+        decision.needsConfirmation(
+          getSafetyPreferences?.call() ?? const SafetyPreferences(),
+        )) {
       // Fail closed: no confirm UI wired means no approval.
       final allowed = onConfirmAction == null
           ? false
@@ -1289,6 +1322,16 @@ class ToolExecutor {
           limit: _toInt(args['limit'], fallback: 50),
           includePromo: (args['includePromo'] as bool?) ?? false,
         );
+
+      case 'list_macros':
+        if (onListMacros != null) return onListMacros!();
+        return {'ok': false, 'error': 'Macros unavailable'};
+
+      case 'run_macro':
+        if (onRunMacro != null) {
+          return onRunMacro!(args['name']?.toString() ?? '');
+        }
+        return {'ok': false, 'error': 'Macros unavailable'};
 
       case 'reply_to_notification':
         return bridge.replyToNotification(

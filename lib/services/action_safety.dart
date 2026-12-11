@@ -224,6 +224,11 @@ class ActionSafety {
     'get_notifications',
     'get_morning_brief',
     'triage_notifications',
+    'list_macros',
+    // run_macro is safe at this layer because the macro replay engine
+    // itself asks once when any step is confirm-tier and refuses
+    // blocked steps; each step still passes through these tiers.
+    'run_macro',
     'get_device_status',
     'wake_screen',
     'wait_seconds',
@@ -530,6 +535,8 @@ class ActionSafety {
         return 'Run PC command (${arg('action')}): ${clip(arg('command'))}';
       case 'open_app':
         return 'Open app: ${arg('app')}';
+      case 'run_macro':
+        return 'Run macro: ${arg('name')}';
       case 'open_url':
         return 'Open link: ${clip(arg('url'))}';
       case 'open_system_settings':

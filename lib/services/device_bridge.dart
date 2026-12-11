@@ -739,6 +739,47 @@ class DeviceBridge {
     }
   }
 
+  // Macro Recorder live capture (Update 4). Clicks only, element-based;
+  // typed/password text is never captured on the native side.
+  Future<Map<String, dynamic>> startMacroRecording() async {
+    try {
+      final res = await _control.invokeMapMethod<String, dynamic>(
+        'startMacroRecording',
+      );
+      return res ?? {'ok': false};
+    } on MissingPluginException {
+      return {'ok': false, 'error': 'Is build me live recording nahi hai.'};
+    } on PlatformException catch (e) {
+      return {'ok': false, 'error': e.message ?? 'Recording start nahi hua.'};
+    }
+  }
+
+  Future<Map<String, dynamic>> stopMacroRecording() async {
+    try {
+      final res = await _control.invokeMapMethod<String, dynamic>(
+        'stopMacroRecording',
+      );
+      return res ?? {'ok': false, 'steps': []};
+    } on MissingPluginException {
+      return {'ok': false, 'steps': []};
+    } on PlatformException {
+      return {'ok': false, 'steps': []};
+    }
+  }
+
+  Future<Map<String, dynamic>> getMacroRecordingStatus() async {
+    try {
+      final res = await _control.invokeMapMethod<String, dynamic>(
+        'getMacroRecordingStatus',
+      );
+      return res ?? {'ok': false, 'recording': false};
+    } on MissingPluginException {
+      return {'ok': false, 'recording': false};
+    } on PlatformException {
+      return {'ok': false, 'recording': false};
+    }
+  }
+
   // SQLite Vector Memory & Cron Jobs
   Future<Map<String, dynamic>> saveMemory({
     required String content,

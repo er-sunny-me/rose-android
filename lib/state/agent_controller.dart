@@ -6,6 +6,7 @@ import '../models/agent_models.dart';
 import '../services/action_safety.dart';
 import '../services/agent_tools.dart';
 import '../services/injection_guard.dart';
+import '../services/macro_recorder.dart';
 import '../services/morning_brief.dart';
 import '../services/offline_hinglish.dart';
 import '../services/device_bridge.dart';
@@ -98,6 +99,11 @@ class AgentController extends ChangeNotifier {
   String? _lastOfflineCommand;
   String? _lastOfflineResponse;
   Timer? _connectivityTimer;
+  List<RoseMacro> _recordedMacros = [];
+  String? _runningMacroId;
+  String? _macroProgress;
+  MacroCancelToken? _macroCancelToken;
+  bool _macroRecording = false;
 
   void _pushScreenKeepOn() {
     _activeScreenKeepCount++;
@@ -154,6 +160,25 @@ class AgentController extends ChangeNotifier {
         );
         return brief.toJson();
       },
+      onRunMacro: (name) => runRecordedMacroByQuery(name),
+      onListMacros: () async => {
+        'ok': true,
+        'macros': _recordedMacros
+            .map(
+              (m) => {
+                'name': m.name,
+                'triggers': m.allTriggers,
+                'steps': m.steps.length,
+                'tier': m.tier.name,
+                'runCount': m.runCount,
+                'isSample': m.isSample,
+              },
+            )
+            .toList(),
+        'note': _recordedMacros.isEmpty
+            ? 'Koi macro nahi hai. Macros screen se sikhao.'
+            : 'Trigger phrase bolne se macro chalta hai.',
+      },
       onTriageNotifications: (limit, includePromo) async {
         final notifications = await _recentNotifications(limit);
         final triage = NotificationTriage.triage(
@@ -201,6 +226,10 @@ class AgentController extends ChangeNotifier {
   bool get offlineRunning => _offlineRunning;
   String? get lastOfflineCommand => _lastOfflineCommand;
   String? get lastOfflineResponse => _lastOfflineResponse;
+  List<RoseMacro> get recordedMacros => List.unmodifiable(_recordedMacros);
+  String? get runningMacroId => _runningMacroId;
+  String? get macroProgress => _macroProgress;
+  bool get macroRecording => _macroRecording;
 
   /// Offline Hinglish routing is active when the user forced it (demo)
   /// or the phone currently has no internet (airplane mode included).
@@ -266,6 +295,7 @@ class AgentController extends ChangeNotifier {
 
   Future<void> _init() async {
     await _loadSettings();
+    await loadRecordedMacros();
     await _syncNativeMercuryPrefs();
     await refreshPermissions();
     await refreshConnectivity();
@@ -1171,6 +1201,13 @@ class AgentController extends ChangeNotifier {
       }
     }
 
+    // Exact macro trigger typed online runs deterministically, no model.
+    final triggerMatch = MacroTriggerMatcher.match(trimmed, _recordedMacros);
+    if (triggerMatch.found || triggerMatch.isAmbiguous) {
+      await runOfflineCommand(trimmed);
+      return;
+    }
+
     if (isSessionActive) {
       _transcripts.add(
         TranscriptEntry(
@@ -1738,10 +1775,16 @@ class AgentController extends ChangeNotifier {
     );
     notifyListeners();
 
-    final command = OfflineHinglishParser.parse(trimmed);
     String response;
     try {
-      response = await _executeOfflineCommand(command);
+      // Macros first: exact trigger phrase wins over generic intents.
+      final macroResponse = await _tryMacroCommand(trimmed);
+      if (macroResponse != null) {
+        response = macroResponse;
+      } else {
+        final command = OfflineHinglishParser.parse(trimmed);
+        response = await _executeOfflineCommand(command);
+      }
     } catch (e) {
       response = 'Sorry, ye karne me dikkat aayi. Dobara try karo.';
       _lastError = e.toString();
@@ -1775,6 +1818,16 @@ class AgentController extends ChangeNotifier {
       case OfflineIntent.morningBrief:
         final brief = await loadMorningBrief();
         return brief.spokenScript;
+      case OfflineIntent.macroList:
+        return macroListText();
+      case OfflineIntent.macroRun:
+        final query = command.slots['macroQuery']?.toString() ?? '';
+        if (query.isEmpty) {
+          return command.spokenHint ??
+              'Kaunsa macro chalau? ${macroListText()}';
+        }
+        final res = await runRecordedMacroByQuery(query);
+        return res['message']?.toString() ?? 'Macro nahi chala.';
       default:
         break;
     }
@@ -1862,6 +1915,315 @@ class AgentController extends ChangeNotifier {
       default:
         return 'Ho gaya.';
     }
+  }
+
+
+  // ---- Macro Recorder + Skills (Update 4) ------------------------------
+  //
+  // Recorded macros persist locally (SharedPreferences JSON, capped).
+  // Replay goes step-by-step through ToolExecutor/safety tiers; the
+  // engine asks once when a macro contains a confirm-tier step and
+  // refuses blocked steps. Triggers work online (typed exact phrase /
+  // run_macro tool) and offline (parser + trigger matcher).
+
+  static const String _prefsMacrosKey = 'rose_recorded_macros_v1';
+  static const String _prefsMacrosSeededKey = 'rose_macros_seeded_v1';
+
+  Future<void> loadRecordedMacros() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _recordedMacros = MacroStore.decode(prefs.getString(_prefsMacrosKey));
+      if (_recordedMacros.isEmpty &&
+          prefs.getBool(_prefsMacrosSeededKey) != true) {
+        _recordedMacros = RoseMacro.sampleSkills(DateTime.now());
+        await prefs.setBool(_prefsMacrosSeededKey, true);
+        await _persistRecordedMacros();
+      }
+      final status = await _bridge.getMacroRecordingStatus();
+      _macroRecording = status['recording'] == true;
+      notifyListeners();
+    } catch (_) {
+      // Macros are additive; never block startup on them.
+    }
+  }
+
+  Future<void> _persistRecordedMacros() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsMacrosKey, MacroStore.encode(_recordedMacros));
+  }
+
+  String newMacroId() =>
+      'macro_${DateTime.now().microsecondsSinceEpoch}_${++_idCounter}';
+
+  /// Save (insert or replace). Returns validation errors, empty on success.
+  Future<List<String>> saveRecordedMacro(RoseMacro macro) async {
+    final errors = macro.validate();
+    if (errors.isNotEmpty) return errors;
+    final idx = _recordedMacros.indexWhere((m) => m.id == macro.id);
+    if (idx >= 0) {
+      _recordedMacros[idx] = macro.copyWith(updatedAt: DateTime.now());
+    } else {
+      if (_recordedMacros.length >= RoseMacro.maxMacros) {
+        return ['Bahut zyada macros hain (max ${RoseMacro.maxMacros}). '
+            'Pehle kuch purane delete karo.'];
+      }
+      _recordedMacros = [..._recordedMacros, macro];
+    }
+    await _persistRecordedMacros();
+    notifyListeners();
+    return const [];
+  }
+
+  Future<void> deleteRecordedMacro(String id) async {
+    _recordedMacros = _recordedMacros.where((m) => m.id != id).toList();
+    await _persistRecordedMacros();
+    notifyListeners();
+  }
+
+  /// Import a shared skill. Throws FormatException (Hinglish) when the
+  /// JSON is malformed or contains a blocked step. Never auto-runs.
+  Future<RoseMacro> importMacroSkill(String raw) async {
+    final macro = RoseMacro.importSkill(raw, newId: newMacroId());
+    final errors = await saveRecordedMacro(macro);
+    if (errors.isNotEmpty) throw FormatException(errors.join('\n'));
+    return macro;
+  }
+
+  String macroListText() {
+    if (_recordedMacros.isEmpty) {
+      return 'Abhi koi macro nahi sikhaaya hai. Home par Macros card se '
+          'ek baar sikha do, phir naam bolne se chalega.';
+    }
+    final names = _recordedMacros
+        .map((m) => '"${m.name}" (${m.steps.length} steps)')
+        .join(', ');
+    return 'Aapke macros: $names. Naam bolo, main chala dungi.';
+  }
+
+  /// Resolve a spoken/typed phrase to a macro command, or null when it
+  /// is not a macro command at all.
+  Future<String?> _tryMacroCommand(String text) async {
+    if (MacroTriggerMatcher.isListCommand(text)) return macroListText();
+    final exact = MacroTriggerMatcher.match(text, _recordedMacros);
+    if (exact.isAmbiguous) {
+      final names = exact.ambiguous.map((m) => '"${m.name}"').join(' ya ');
+      return 'Kaunsa macro chalau — $names? Poora naam bolo.';
+    }
+    if (exact.found) {
+      final result = await runRecordedMacro(exact.macro!);
+      return result.message;
+    }
+    if (MacroTriggerMatcher.isRunCommand(text)) {
+      final run = MacroTriggerMatcher.matchRunCommand(text, _recordedMacros);
+      if (run.isAmbiguous) {
+        final names = run.ambiguous.map((m) => '"${m.name}"').join(' ya ');
+        return 'Kaunsa macro chalau — $names? Poora naam bolo.';
+      }
+      if (run.found) {
+        final result = await runRecordedMacro(run.macro!);
+        return result.message;
+      }
+      return 'Ye macro nahi mila. ${macroListText()}';
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>> runRecordedMacroByQuery(String query) async {
+    final match = MacroTriggerMatcher.match(query, _recordedMacros);
+    final run = match.found || match.isAmbiguous
+        ? match
+        : MacroTriggerMatcher.matchRunCommand(query, _recordedMacros);
+    if (run.isAmbiguous) {
+      return {
+        'ok': false,
+        'ambiguous': run.ambiguous.map((m) => m.name).toList(),
+        'message':
+            'Kaunsa macro chalau — '
+            '${run.ambiguous.map((m) => '"${m.name}"').join(' ya ')}?',
+      };
+    }
+    if (!run.found) {
+      return {
+        'ok': false,
+        'message': 'Ye macro nahi mila. ${macroListText()}',
+      };
+    }
+    final result = await runRecordedMacro(run.macro!);
+    return {'macro': run.macro!.name, ...result.toJson()};
+  }
+
+  void cancelRunningMacro() => _macroCancelToken?.cancel();
+
+  Future<MacroRunResult> runRecordedMacro(RoseMacro macro) async {
+    if (_runningMacroId != null) {
+      return const MacroRunResult(
+        ok: false,
+        completedSteps: 0,
+        message: 'Ek macro pehle se chal raha hai, pehle use khatam hone do.',
+      );
+    }
+    _runningMacroId = macro.id;
+    _macroCancelToken = MacroCancelToken();
+    _macroProgress = '"${macro.name}" shuru ho raha hai...';
+    _statusMessage = 'Macro chal raha hai: ${macro.name}';
+    final action = ActionLogEntry(
+      id: 'act_${++_idCounter}',
+      toolName: 'run_macro',
+      argsSummary: macro.name,
+      timestamp: DateTime.now(),
+    );
+    _actions.insert(0, action);
+    notifyListeners();
+
+    final engine = MacroReplayEngine(
+      safetyPreferences: _settings.safetyPreferences,
+      onConfirm: (m, decision) => requestConfirmation(decision),
+      executeStep: _executeMacroStep,
+    );
+    try {
+      final result = await engine.run(
+        macro,
+        cancelToken: _macroCancelToken,
+        onProgress: (index, total, step) {
+          _macroProgress =
+              'Step ${index + 1}/$total: ${step.describe()}';
+          _statusMessage = 'Macro "${macro.name}": $_macroProgress';
+          notifyListeners();
+        },
+      );
+      action.status = result.ok
+          ? ActionStatus.success
+          : result.denied
+          ? ActionStatus.denied
+          : ActionStatus.failed;
+      action.resultSummary = result.message;
+      if (result.completedSteps > 0 || result.ok) {
+        final idx = _recordedMacros.indexWhere((m) => m.id == macro.id);
+        if (idx >= 0) {
+          _recordedMacros[idx] = _recordedMacros[idx].copyWith(
+            runCount: _recordedMacros[idx].runCount + 1,
+            lastRunAt: DateTime.now(),
+          );
+          await _persistRecordedMacros();
+        }
+      }
+      _macroProgress = result.message;
+      return result;
+    } finally {
+      _runningMacroId = null;
+      _macroCancelToken = null;
+      _statusMessage = offlineModeActive ? 'Offline mode ready' : 'Ready';
+      notifyListeners();
+    }
+  }
+
+  Future<Map<String, dynamic>> _executeMacroStep(
+    MacroStep step,
+    int index,
+  ) async {
+    switch (step.type) {
+      case MacroStepType.speak:
+        await speakOffline(step.text);
+        return {'ok': true, 'spoken': step.text};
+      case MacroStepType.morningBrief:
+        final brief = await loadMorningBrief();
+        await speakOffline(brief.spokenScript);
+        return {'ok': true, 'spoken': brief.spokenScript};
+      case MacroStepType.wait:
+        return {'ok': true};
+      default:
+        break;
+    }
+    final call = step.toolCall();
+    if (call == null) return {'ok': true};
+    var args = Map<String, dynamic>.from(call.$2);
+
+    // Fractional swipe -> pixels using the current screen size, so the
+    // same macro works on different phones.
+    if (args['_fractional'] == true) {
+      final state = await _bridge.getScreenState();
+      final w = (state['screenWidth'] as num?)?.toDouble() ?? 1080;
+      final h = (state['screenHeight'] as num?)?.toDouble() ?? 2400;
+      final d = step.distance.clamp(0.2, 0.85);
+      args = switch (step.direction) {
+        'up' => {
+          'startX': w / 2, 'startY': h * (0.5 + d / 2),
+          'endX': w / 2, 'endY': h * (0.5 - d / 2), 'durationMs': 350,
+        },
+        'left' => {
+          'startX': w * (0.5 + d / 2), 'startY': h / 2,
+          'endX': w * (0.5 - d / 2), 'endY': h / 2, 'durationMs': 350,
+        },
+        'right' => {
+          'startX': w * (0.5 - d / 2), 'startY': h / 2,
+          'endX': w * (0.5 + d / 2), 'endY': h / 2, 'durationMs': 350,
+        },
+        _ => {
+          'startX': w / 2, 'startY': h * (0.5 - d / 2),
+          'endX': w / 2, 'endY': h * (0.5 + d / 2), 'durationMs': 350,
+        },
+      };
+    }
+
+    // Engine already asked once for confirm-tier steps; blocked tier and
+    // the biometric gate still apply inside execute().
+    final result = await _toolExecutor.execute(
+      call.$1,
+      args,
+      macroPreapproved: true,
+    );
+
+    // Element tap failed: last-resort normalized-coordinate fallback,
+    // scaled to this phone's screen.
+    if (result['ok'] != true &&
+        step.type == MacroStepType.tapElement &&
+        step.xRatio != null &&
+        step.yRatio != null &&
+        result['safetyOutcome'] == null) {
+      final state = await _bridge.getScreenState();
+      final w = (state['screenWidth'] as num?)?.toDouble();
+      final h = (state['screenHeight'] as num?)?.toDouble();
+      if (w != null && h != null) {
+        final fallback = await _toolExecutor.execute(
+          'tap_coordinates',
+          {'x': step.xRatio! * w, 'y': step.yRatio! * h},
+          macroPreapproved: true,
+        );
+        if (fallback['ok'] == true) {
+          fallback['coordinateFallback'] = true;
+          return fallback;
+        }
+      }
+    }
+    return result;
+  }
+
+  /// Live capture: start observing clicks in other apps. Returns an
+  /// error message, or null when recording started.
+  Future<String?> startMacroRecording() async {
+    final res = await _bridge.startMacroRecording();
+    if (res['ok'] == true) {
+      _macroRecording = true;
+      _statusMessage = 'Macro recording ON — doosri apps me kaam karo, '
+          'phir Rose me aakar Stop dabao';
+      notifyListeners();
+      return null;
+    }
+    return res['error']?.toString() ??
+        'Recording start nahi hua. Accessibility on karo (Permissions tab).';
+  }
+
+  /// Stop live capture and return the captured steps (possibly empty).
+  Future<List<MacroStep>> stopMacroRecording() async {
+    final res = await _bridge.stopMacroRecording();
+    _macroRecording = false;
+    notifyListeners();
+    final raw = res['steps'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((s) => MacroStep.fromJson(Map<String, dynamic>.from(s)))
+        .toList();
   }
 
   Future<bool> clearNotificationHistory() async {

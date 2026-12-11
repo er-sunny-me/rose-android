@@ -947,6 +947,28 @@ class MainActivity : FlutterActivity() {
                 result.success(mapOf("ok" to true))
             }
 
+            // Macro Recorder live capture (Update 4): clicks only,
+            // element-based, no typed/password text ever captured.
+            "startMacroRecording" -> {
+                val started = AgentAccessibilityService.startMacroRecording()
+                result.success(
+                    mapOf(
+                        "ok" to started,
+                        "recording" to started,
+                        "error" to if (started) null
+                        else "Accessibility service on karo pehle (Permissions tab)"
+                    )
+                )
+            }
+            "stopMacroRecording" -> {
+                val steps = AgentAccessibilityService.stopMacroRecording()
+                result.success(
+                    mapOf("ok" to true, "recording" to false, "steps" to steps)
+                )
+            }
+            "getMacroRecordingStatus" ->
+                result.success(AgentAccessibilityService.macroRecordingStatus())
+
             // Notifications
             "getNotifications" -> {
                 val ns = AgentNotificationService.instance

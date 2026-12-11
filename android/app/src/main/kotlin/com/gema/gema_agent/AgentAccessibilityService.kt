@@ -75,6 +75,69 @@ class AgentAccessibilityService : AccessibilityService() {
         var onStatusChanged: ((Boolean) -> Unit)? = null
 
         fun isConnected(): Boolean = instance != null
+
+        // Macro Recorder live capture (Update 4). Clicks only: element
+        // text/description/view-id + package, never typed text, never
+        // password/OTP fields. Recording is explicit start/stop from
+        // the Macros screen and capped at 50 steps.
+        @Volatile
+        var macroRecording: Boolean = false
+            private set
+
+        private val capturedMacroSteps =
+            java.util.Collections.synchronizedList(mutableListOf<Map<String, Any?>>())
+
+        @Volatile
+        private var lastCapturedAtMs: Long = 0L
+
+        @Volatile
+        private var lastCapturedKey: String = ""
+
+        @Volatile
+        private var lastRecordedPackage: String = ""
+
+        fun startMacroRecording(): Boolean {
+            if (instance == null) return false
+            synchronized(capturedMacroSteps) { capturedMacroSteps.clear() }
+            lastCapturedKey = ""
+            lastRecordedPackage = ""
+            macroRecording = true
+            return true
+        }
+
+        fun stopMacroRecording(): List<Map<String, Any?>> {
+            macroRecording = false
+            synchronized(capturedMacroSteps) {
+                return capturedMacroSteps.toList()
+            }
+        }
+
+        fun macroRecordingStatus(): Map<String, Any?> = mapOf(
+            "ok" to true,
+            "recording" to macroRecording,
+            "accessibilityConnected" to isConnected(),
+            "capturedSteps" to synchronized(capturedMacroSteps) {
+                capturedMacroSteps.size
+            }
+        )
+
+        internal fun captureMacroStep(step: Map<String, Any?>) {
+            val now = System.currentTimeMillis()
+            val key = step.entries.joinToString("|") { "${it.key}=${it.value}" }
+            // Same element tapped twice in a burst = one step.
+            if (key == lastCapturedKey && now - lastCapturedAtMs < 900L) return
+            lastCapturedKey = key
+            lastCapturedAtMs = now
+            synchronized(capturedMacroSteps) {
+                if (capturedMacroSteps.size < 50) capturedMacroSteps.add(step)
+            }
+        }
+
+        internal fun noteRecordedPackage(pkg: String): Boolean {
+            if (pkg == lastRecordedPackage) return false
+            lastRecordedPackage = pkg
+            return true
+        }
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -94,6 +157,72 @@ class AgentAccessibilityService : AccessibilityService() {
         if (!pkg.isNullOrBlank()) {
             currentPackageName = pkg
         }
+        if (event == null || !macroRecording) return
+        try {
+            captureMacroEvent(event, pkg ?: "")
+        } catch (_: Throwable) {
+            // Recording must never crash the accessibility service.
+        }
+    }
+
+    private fun captureMacroEvent(event: AccessibilityEvent, pkg: String) {
+        if (pkg.isBlank() || pkg == packageName) return
+        if (pkg == "com.android.systemui") return
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                if (pkg.contains("launcher", ignoreCase = true)) return
+                if (noteRecordedPackage(pkg)) {
+                    captureMacroStep(
+                        mapOf(
+                            "type" to "openApp",
+                            "app" to pkg,
+                            "packageName" to pkg
+                        )
+                    )
+                }
+            }
+            AccessibilityEvent.TYPE_VIEW_CLICKED,
+            AccessibilityEvent.TYPE_VIEW_LONG_CLICKED -> {
+                val node = event.source ?: return
+                // Privacy: never capture typed text or secret fields.
+                if (node.isPassword || node.isEditable) return
+                val text = node.text?.toString()?.trim().orEmpty()
+                val desc = node.contentDescription?.toString()?.trim().orEmpty()
+                val resId = node.viewIdResourceName
+                    ?.substringAfterLast('/')?.trim().orEmpty()
+                val query = when {
+                    text.isNotEmpty() && text.length <= 80 -> text
+                    desc.isNotEmpty() && desc.length <= 80 -> desc
+                    else -> ""
+                }
+                if (query.isEmpty() && resId.isEmpty()) return
+                // OTP/banking-looking labels are not recorded as taps.
+                val lower = query.lowercase()
+                if (lower.contains("otp") || lower.contains("upi pin") ||
+                    lower.contains("password")
+                ) return
+                val step = HashMap<String, Any?>()
+                step["type"] = "tapElement"
+                if (query.isNotEmpty()) step["query"] = query
+                if (resId.isNotEmpty()) step["resourceId"] = resId
+                step["packageName"] = pkg
+                try {
+                    val rect = Rect()
+                    node.getBoundsInScreen(rect)
+                    val (screenW, screenH) = getScreenDimensions()
+                    if (screenW > 0 && screenH > 0 && rect.width() > 0) {
+                        step["xRatio"] =
+                            ((rect.left + rect.right) / 2.0 / screenW)
+                                .coerceIn(0.0, 1.0)
+                        step["yRatio"] =
+                            ((rect.top + rect.bottom) / 2.0 / screenH)
+                                .coerceIn(0.0, 1.0)
+                    }
+                } catch (_: Throwable) {
+                }
+                captureMacroStep(step)
+            }
+        }
     }
 
     override fun onInterrupt() {
@@ -101,6 +230,7 @@ class AgentAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        macroRecording = false
         instance = null
         lastElements.clear()
         onStatusChanged?.invoke(false)

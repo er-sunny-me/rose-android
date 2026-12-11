@@ -24,6 +24,8 @@ enum OfflineIntent {
   volume,
   brightness,
   openSettings,
+  macroRun,
+  macroList,
   help,
   unknown,
 }
@@ -77,13 +79,17 @@ class OfflineHinglishParser {
     'Volume badhao',
     'Kal 10 baje yaad dilana meeting hai',
     'Rahul ko call karo',
+    'Video mode',
+    'Macro chalao video mode',
+    'Mere macros batao',
   ];
 
   static const String helpText =
       'Offline mode me main ye kar sakti hoon: torch jalana ya band karna, '
       'alarm aur timer lagana, app kholna, battery aur time batana, '
       'volume aur brightness badalna, reminder lagana, morning brief '
-      'sunana, aur call karna — call se pehle main hamesha confirm karungi. '
+      'sunana, aapke sikhaaye hue macros chalana (naam bolo, jaise "video mode"), '
+      'aur call karna — call se pehle main hamesha confirm karungi. '
       'Example bolo: "torch jalao", "subah saat baje ka alarm lagao", '
       '"WhatsApp kholo", ya "battery kitni hai".';
 
@@ -137,6 +143,44 @@ class OfflineHinglishParser {
         phrase('commands batao') ||
         phrase('offline me kya')) {
       return make(OfflineIntent.help, spokenHint: helpText);
+    }
+
+    // Macros (Update 4): exact trigger phrases are matched by the
+    // controller before parsing; these generic forms land here.
+    if (phrase('mere macros') ||
+        phrase('macros batao') ||
+        phrase('macro batao') ||
+        phrase('macro list') ||
+        phrase('skills batao') ||
+        phrase('mere skills')) {
+      return make(OfflineIntent.macroList);
+    }
+    if ((has('macro') || has('skill')) &&
+        hasAny(['chalao', 'chala', 'run'])) {
+      final query = tokens
+          .where(
+            (t) => !{
+              'macro',
+              'skill',
+              'chalao',
+              'chala',
+              'run',
+              'karo',
+              'kar',
+              'do',
+              'rose',
+              'please',
+            }.contains(t),
+          )
+          .join(' ')
+          .trim();
+      return make(
+        OfflineIntent.macroRun,
+        slots: {'macroQuery': query},
+        spokenHint: query.isEmpty
+            ? 'Kaunsa macro chalau? Example: "macro chalao video mode".'
+            : null,
+      );
     }
 
     if (phrase('morning brief') ||

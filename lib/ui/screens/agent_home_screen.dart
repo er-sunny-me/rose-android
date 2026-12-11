@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/agent_models.dart';
 import '../../state/agent_controller.dart';
 import '../widgets/voice_orb.dart';
+import 'macros_screen.dart';
 import 'morning_brief_screen.dart';
 import 'offline_hinglish_screen.dart';
 
@@ -512,6 +513,62 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                     ),
                   ),
 
+                  const SizedBox(height: 10),
+
+                  // Macros & Skills card (Update 4)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Material(
+                      color: const Color(0xFF131A2B),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: c.macroRecording
+                              ? const Color(0xFFEF4444)
+                              : const Color(0xFF283548),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: Icon(
+                          c.macroRecording
+                              ? Icons.fiber_manual_record_rounded
+                              : Icons.bolt_rounded,
+                          color: c.macroRecording
+                              ? const Color(0xFFF87171)
+                              : const Color(0xFFA78BFA),
+                        ),
+                        title: const Text(
+                          'Macros & Skills',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: Text(
+                          c.macroRecording
+                              ? 'Recording ON hai — taps capture ho rahe hain'
+                              : c.runningMacroId != null
+                                  ? (c.macroProgress ?? 'Macro chal raha hai...')
+                                  : c.recordedMacros.isEmpty
+                                      ? 'Ek baar sikha do, Rose hamesha yaad rakhegi'
+                                      : '${c.recordedMacros.length} macros — naam bolo, Rose chala degi',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Color(0xFF64748B),
+                        ),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => MacrosScreen(controller: c),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 10),
 
                   // Feed Toggle (Transcript vs Actions)

@@ -77,6 +77,20 @@ Internet band, phir bhi Rose chal rahi hai. Airplane mode on karo, Rose kholo, H
 
 ---
 
+## Macro Recorder + Skills (Update 4)
+
+Ek baar sikha do, Rose hamesha yaad rakhegi. Koi bhi multi-step kaam ek baar record karo, Hinglish naam do — phir sirf naam bolo, Rose saare steps khud karegi. Online ho ya airplane mode.
+
+- **Do tareeke se sikhao** (home → **Macros & Skills** card): **Macro banao** guided builder (app kholo, tap, text likho, scroll/swipe, ruko, back/home, settings, torch/volume/ringer/brightness, "Rose bole", morning brief — order badal sakte ho), ya **Live record** — Accessibility on ho to doosri apps me kaam karo, Rose taps ke element naam/id yaad rakhti hai, wapas aakar Stop dabao aur naam de do. **Typed text ya password/OTP field kabhi capture nahi hota** — sirf clicks.
+- **Element-based replay** (`lib/services/macro_recorder.dart`, pure Dart): steps visible text/content-description/view-id se match hote hain, isliye ek phone par record kiya macro doosre phone par bhi chalta hai. Coordinates sirf last-resort fallback hain, screen-size ke hisaab se scale hokar. Har step par timeout + ek retry; step fail ho to Rose Hinglish me batati hai — *"Step 3 par ruk gayi: 'Send' button nahi mila"* — aur aage nahi badhti. Chal raha macro kabhi bhi roka ja sakta hai.
+- **Trigger**: macro ka naam ya trigger phrase bolo/type karo (*"mera video mode"*, *"macro chalao video mode"*, *"mere macros batao"*) — offline parser aur online dono me chalta hai; Gemini voice ke liye `run_macro` / `list_macros` tools bhi hain. Do macros ek hi naam se takrayein to Rose poochhti hai kaunsa chalau.
+- **Safety same hai**: steps wahi safety tiers se guzarte hain — macro me Send/Delete/Call jaisa confirm step ho to chalane se pehle **ek baar** confirm card; payment/OTP wala blocked step ho to macro mana kar deta hai. Pehli baar chalane par steps ki preview dikhti hai.
+- **Skills share karo**: koi bhi macro JSON text ke roop me export/copy karke WhatsApp par bhej sakte ho; dost import kare to pehle steps + safety preview dikhta hai, phir save hota hai — import hua macro apne aap kabhi nahi chalta, aur blocked step wali skill import hi nahi hoti. Teen ready-made **sample skills** milti hain (Video mode, Subah mode, Creator check) — deletable hain. Version 1.3.0.
+
+**Demo it:** Macros card kholo → **Live record** dabao → YouTube kholo, Subscriptions par tap karo → Rose me wapas aakar **Recording roko** → naam do *"mera video mode"* → save. Ab bolo *"Hey Rose, mera video mode"* — Rose khud YouTube kholkar wahi steps karegi. Phir airplane mode on karke naam type/bolo — offline bhi chalega. Ek macro me "Send" tap wala step jodkar dikhao ki chalane se pehle confirm card aata hai.
+
+---
+
 ## Project Structure
 
 ```text
@@ -85,7 +99,7 @@ lib/
   models/agent_models.dart  # Settings, permissions, transcripts, action logs
   services/                 # Gemini Live, Inception, Research, Vision/PC bridge, ToolExecutor,
                             #   action_safety, injection_guard, morning_brief (triage + brief),
-                            #   offline_hinglish (offline Hinglish parser)
+                            #   offline_hinglish (offline Hinglish parser), macro_recorder (macros/skills)
   state/agent_controller.dart
   ui/                       # Screens & VoiceOrb widget
 android/
