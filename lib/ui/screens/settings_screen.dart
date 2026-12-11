@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../models/agent_models.dart';
+import '../../services/action_safety.dart';
 import '../../state/agent_controller.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -64,6 +65,113 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Settings saved')),
+    );
+  }
+
+
+  Future<void> _selectSafetyMode(
+    AgentController c,
+    AgentSettings s,
+    SafetyMode mode,
+  ) async {
+    if (mode == SafetyMode.fullAccess && s.safetyMode != SafetyMode.fullAccess) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: const Color(0xFF131A2B),
+          title: const Text('Full Access ON karein?'),
+          content: const Text(
+            'Full Access me Rose bina confirm card ke message bhejegi, '
+            'call karegi, delete karegi aur settings badlegi.\n\n'
+            'Phir bhi ye hamesha ON rahenge: payment/OTP block, banking '
+            'apps par biometric gate, prompt-injection guard aur action log.\n\n'
+            'Galti se kuch ho jaye to zimmedari aapki hogi. Pakka?',
+            style: TextStyle(height: 1.4),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Haan, Full Access do'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+    await c.updateSettings(s.copyWith(safetyMode: mode));
+  }
+
+  Widget _buildSafetyModeSection(AgentController c, AgentSettings s) {
+    final balanced = s.safetyMode == SafetyMode.balanced;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const ListTile(
+          leading: Icon(Icons.shield_rounded, color: Color(0xFF38BDF8)),
+          title: Text('Safety Mode'),
+          subtitle: Text(
+            'Rose kitna poochhkar kaam kare, ye aap decide karo. '
+            'Payment/OTP block, biometric gate aur injection guard har mode me ON hain.',
+            style: TextStyle(fontSize: 12),
+          ),
+        ),
+        for (final mode in SafetyMode.values)
+          ListTile(
+            leading: Icon(
+              s.safetyMode == mode
+                  ? Icons.radio_button_checked_rounded
+                  : Icons.radio_button_unchecked_rounded,
+              color: s.safetyMode == mode
+                  ? const Color(0xFF38BDF8)
+                  : const Color(0xFF64748B),
+            ),
+            title: Text(mode.label),
+            subtitle: Text(
+              mode.description,
+              style: const TextStyle(fontSize: 12),
+            ),
+            dense: true,
+            onTap: () => _selectSafetyMode(c, s, mode),
+          ),
+        SwitchListTile(
+          title: const Text('Message/call se pehle poochho'),
+          subtitle: const Text(
+            'Balanced mode me lagu',
+            style: TextStyle(fontSize: 12),
+          ),
+          value: s.confirmSendMessages,
+          onChanged: balanced
+              ? (v) => c.updateSettings(s.copyWith(confirmSendMessages: v))
+              : null,
+        ),
+        SwitchListTile(
+          title: const Text('Delete se pehle poochho'),
+          subtitle: const Text(
+            'Balanced mode me lagu',
+            style: TextStyle(fontSize: 12),
+          ),
+          value: s.confirmDeleteActions,
+          onChanged: balanced
+              ? (v) => c.updateSettings(s.copyWith(confirmDeleteActions: v))
+              : null,
+        ),
+        SwitchListTile(
+          title: const Text('Settings change se pehle poochho'),
+          subtitle: const Text(
+            'Balanced mode me lagu',
+            style: TextStyle(fontSize: 12),
+          ),
+          value: s.confirmSettingsChanges,
+          onChanged: balanced
+              ? (v) =>
+                  c.updateSettings(s.copyWith(confirmSettingsChanges: v))
+              : null,
+        ),
+      ],
     );
   }
 
@@ -544,16 +652,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       c.updateSettings(s.copyWith(speakerphone: v)),
                 ),
                 const Divider(height: 1, color: Color(0xFF233044)),
-                SwitchListTile(
-                  title: const Text('Confirm Sensitive Actions'),
-                  subtitle: const Text(
-                    'Calls, payments, ya delete actions se pehle pooche',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  value: s.confirmSensitiveActions,
-                  onChanged: (v) => c.updateSettings(
-                      s.copyWith(confirmSensitiveActions: v)),
-                ),
+                _buildSafetyModeSection(c, s),
                 const Divider(height: 1, color: Color(0xFF233044)),
                 SwitchListTile(
                   title: const Text('Keep Alive in Background'),

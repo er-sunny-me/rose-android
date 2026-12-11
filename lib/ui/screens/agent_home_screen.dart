@@ -575,6 +575,14 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
             badgeColor = const Color(0xFFEF4444);
             icon = Icons.error_outline_rounded;
             break;
+          case ActionStatus.denied:
+            badgeColor = const Color(0xFFF59E0B);
+            icon = Icons.do_not_disturb_on_outlined;
+            break;
+          case ActionStatus.blocked:
+            badgeColor = const Color(0xFFEF4444);
+            icon = Icons.block_rounded;
+            break;
         }
 
         return Container(

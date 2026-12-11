@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'action_safety.dart';
 import 'device_bridge.dart';
+import 'injection_guard.dart';
 import 'research_service.dart';
 import 'vision_helper.dart';
 
@@ -826,6 +828,11 @@ typedef PopupRecoveryHandler = Future<Map<String, dynamic>> Function(
   String reason,
 );
 
+/// Shows the confirm card for a confirm-tier action and resolves true only
+/// when the user taps Allow (or says yes). Deny, timeout and no UI all
+/// resolve false.
+typedef ConfirmActionHandler = Future<bool> Function(SafetyDecision decision);
+
 class ToolExecutor {
   final DeviceBridge bridge;
   final bool Function() shouldSendScreenshots;
@@ -843,6 +850,8 @@ class ToolExecutor {
   final Future<Map<String, dynamic>> Function()? onRunDailyDigest;
   final Future<Map<String, dynamic>> Function(bool fullShutdown, bool farewell)?
       onStopVoiceSession;
+  final ConfirmActionHandler? onConfirmAction;
+  final SafetyPreferences Function()? getSafetyPreferences;
   bool _recoveringPopup = false;
   String _lastKnownPackage = '';
   DateTime? _lastBiometricOkAt;
@@ -868,6 +877,8 @@ class ToolExecutor {
     this.onAnalyzeScreenVision,
     this.onRunDailyDigest,
     this.onStopVoiceSession,
+    this.onConfirmAction,
+    this.getSafetyPreferences,
   });
 
   Future<Map<String, dynamic>?> _checkBiometricUpiGate(
@@ -916,12 +927,98 @@ class ToolExecutor {
     };
   }
 
+  /// Tools whose results carry text written by other people/apps. Their
+  /// results are sanitized before they enter the model context.
+  static const Set<String> _untrustedResultTools = {
+    'get_screen_state',
+    'get_notifications',
+    'fetch_webpage',
+    'web_search',
+    'get_clipboard',
+    'analyze_screen_with_vision',
+    'search_contacts',
+    'wait_seconds',
+  };
+
+  /// Single dispatch path for every model tool call (Gemini Live voice and
+  /// Mercury background both land here). Safety tiers run first, then the
+  /// biometric UPI gate, then the tool itself. Results carrying untrusted
+  /// screen/notification/web text are sanitized on the way back. The
+  /// blocked tier, biometric gate and injection guard apply in every
+  /// Safety Mode, including Full Access.
   Future<Map<String, dynamic>> execute(
     String name,
     Map<String, dynamic> args,
   ) async {
+    final decision = ActionSafety.classify(
+      name,
+      args,
+      currentPackage: _lastKnownPackage,
+    );
+
+    if (decision.isBlocked) {
+      return {
+        'ok': false,
+        'safetyTier': 'blocked',
+        'safetyOutcome': 'blocked',
+        'error': 'Blocked by Rose safety policy: ${decision.reason} '
+            'Tell the user Rose cannot do this step and they should do it '
+            'manually. Do not retry or work around this block.',
+      };
+    }
+
+    if (decision.needsConfirmation(
+      getSafetyPreferences?.call() ?? const SafetyPreferences(),
+    )) {
+      // Fail closed: no confirm UI wired means no approval.
+      final allowed = onConfirmAction == null
+          ? false
+          : await onConfirmAction!(decision);
+      if (!allowed) {
+        return {
+          'ok': false,
+          'safetyTier': 'confirm',
+          'safetyOutcome': 'denied',
+          'error': 'The user denied this action on the confirm card: '
+              '${decision.summary}. Do not retry it. Ask the user what '
+              'they would like instead.',
+        };
+      }
+    }
+
     final bioBlocked = await _checkBiometricUpiGate(name, args);
     if (bioBlocked != null) return bioBlocked;
+
+    final result = await _executeTool(name, args);
+    result['safetyTier'] = decision.tier.name;
+    return _sanitizeResult(name, result);
+  }
+
+  Map<String, dynamic> _sanitizeResult(
+    String name,
+    Map<String, dynamic> result,
+  ) {
+    final carriesUntrusted = _untrustedResultTools.contains(name) ||
+        result.containsKey('screen') ||
+        result.containsKey('screenAfter');
+    if (!carriesUntrusted) return result;
+
+    final sanitized = InjectionGuard.sanitizeValue(result);
+    final cleaned = Map<String, dynamic>.from(sanitized.value as Map);
+    cleaned['untrustedContent'] = true;
+    if (sanitized.redactedSecrets > 0) {
+      cleaned['redactedSecrets'] = sanitized.redactedSecrets;
+    }
+    if (sanitized.injectionDetected) {
+      cleaned['injectionWarning'] = InjectionGuard.injectionWarning;
+    }
+    return cleaned;
+  }
+
+  Future<Map<String, dynamic>> _executeTool(
+    String name,
+    Map<String, dynamic> args,
+  ) async {
 
     switch (name) {
       case 'get_screen_state':
