@@ -961,6 +961,28 @@ class MainActivity : FlutterActivity() {
                     result.success(mapOf("ok" to ns.openNotification(key)))
                 }
             }
+            "getNotificationHistory" -> {
+                val limit = call.argument<Int>("limit") ?: 100
+                result.success(
+                    mapOf(
+                        "ok" to true,
+                        "enabled" to NotificationHistoryStore.isEnabled(applicationContext),
+                        "notifications" to NotificationHistoryStore.recent(
+                            applicationContext,
+                            limit
+                        )
+                    )
+                )
+            }
+            "clearNotificationHistory" -> {
+                NotificationHistoryStore.clear(applicationContext)
+                result.success(mapOf("ok" to true))
+            }
+            "setNotificationHistoryEnabled" -> {
+                val enabled = call.argument<Boolean>("enabled") ?: true
+                NotificationHistoryStore.setEnabled(applicationContext, enabled)
+                result.success(mapOf("ok" to true, "enabled" to enabled))
+            }
 
             // SQLite Vector Memory & Cron Reminders
             "saveMemory" -> {

@@ -148,6 +148,11 @@ class AgentSettings {
   final double wakeWordThreshold;
   final String tavilyApiKey;
   final String mercuryReasoningEffort;
+  final bool morningBriefEnabled;
+  final String morningBriefTime;
+  final bool morningBriefCreatorMode;
+  final bool morningBriefIncludePromo;
+  final bool notificationHistoryEnabled;
 
   const AgentSettings({
     this.apiKey = '',
@@ -179,6 +184,11 @@ class AgentSettings {
     this.wakeWordThreshold = 0.40,
     this.tavilyApiKey = '',
     this.mercuryReasoningEffort = 'high',
+    this.morningBriefEnabled = true,
+    this.morningBriefTime = '08:00',
+    this.morningBriefCreatorMode = true,
+    this.morningBriefIncludePromo = false,
+    this.notificationHistoryEnabled = true,
   });
 
   static const List<String> reasoningEfforts = ['low', 'medium', 'high'];
@@ -246,6 +256,11 @@ class AgentSettings {
     double? wakeWordThreshold,
     String? tavilyApiKey,
     String? mercuryReasoningEffort,
+    bool? morningBriefEnabled,
+    String? morningBriefTime,
+    bool? morningBriefCreatorMode,
+    bool? morningBriefIncludePromo,
+    bool? notificationHistoryEnabled,
   }) {
     return AgentSettings(
       apiKey: apiKey ?? this.apiKey,
@@ -287,6 +302,14 @@ class AgentSettings {
       tavilyApiKey: tavilyApiKey ?? this.tavilyApiKey,
       mercuryReasoningEffort:
           mercuryReasoningEffort ?? this.mercuryReasoningEffort,
+      morningBriefEnabled: morningBriefEnabled ?? this.morningBriefEnabled,
+      morningBriefTime: morningBriefTime ?? this.morningBriefTime,
+      morningBriefCreatorMode:
+          morningBriefCreatorMode ?? this.morningBriefCreatorMode,
+      morningBriefIncludePromo:
+          morningBriefIncludePromo ?? this.morningBriefIncludePromo,
+      notificationHistoryEnabled:
+          notificationHistoryEnabled ?? this.notificationHistoryEnabled,
     );
   }
 
@@ -349,6 +372,11 @@ class AgentSettings {
         'wakeWordThreshold': wakeWordThreshold,
         'tavilyApiKey': tavilyApiKey,
         'mercuryReasoningEffort': mercuryReasoningEffort,
+        'morningBriefEnabled': morningBriefEnabled,
+        'morningBriefTime': morningBriefTime,
+        'morningBriefCreatorMode': morningBriefCreatorMode,
+        'morningBriefIncludePromo': morningBriefIncludePromo,
+        'notificationHistoryEnabled': notificationHistoryEnabled,
       };
 
   factory AgentSettings.fromJsonString(String raw) {
@@ -396,6 +424,14 @@ class AgentSettings {
       tavilyApiKey: (map['tavilyApiKey'] as String?) ?? '',
       mercuryReasoningEffort:
           (map['mercuryReasoningEffort'] as String?) ?? 'high',
+      morningBriefEnabled: (map['morningBriefEnabled'] as bool?) ?? true,
+      morningBriefTime: (map['morningBriefTime'] as String?) ?? '08:00',
+      morningBriefCreatorMode:
+          (map['morningBriefCreatorMode'] as bool?) ?? true,
+      morningBriefIncludePromo:
+          (map['morningBriefIncludePromo'] as bool?) ?? false,
+      notificationHistoryEnabled:
+          (map['notificationHistoryEnabled'] as bool?) ?? true,
     );
   }
 }

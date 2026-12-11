@@ -47,13 +47,28 @@ Screen, notification, web and clipboard text is treated as **untrusted data, nev
 
 ---
 
+## Notification Triage + Morning Brief (Update 2)
+
+Overnight phone par 40 notifications, aur subah Rose sirf kaam ki baat batati hai — 30 second me, Hinglish me.
+
+- **Triage engine** (`lib/services/morning_brief.dart`, pure Dart, offline, no model call): har notification **Important / Normal / Promo-Spam** me banta hai, priority score (0-100) aur human-readable reason ke saath — direct message, missed call, OTP/banking (sensitive), delivery, bill due, meeting. Same app+sender wale group ho jate hain ("Rahul • 2 messages"), sections capped rehte hain, sorting score phir recency se hoti hai.
+- **Creator Mode** (Settings toggle, default ON): YouTube, Fiverr, Gmail, WhatsApp/Instagram alerts **Creator alerts** section me upar aate hain — channel views/subscribers, Fiverr orders, DMs.
+- **Morning Brief screen** (home card se khulta hai): Important, Creator alerts, Reminders, Baaki sab sections + counts, battery chip, aur **"Brief sunao"** button jo Hinglish spoken script live voice session me padhta hai (session band ho to script transcript + digest notification me milta hai). Voice se bhi: *"Hey Rose, morning brief sunao"* (`get_morning_brief` tool) ya *"kaunsi notifications important hain?"* (`triage_notifications` tool) — dono read-only, safe tier.
+- **Schedule**: Settings me brief time set karo (default 08:00); ek daily cron usi time par brief trigger karta hai. Creator Mode, promo dikhana (default OFF), aur history on/off bhi wahi se control hota hai.
+- **Privacy**: notification history phone par hi rehti hai — capped (200), **24 ghante me auto-expire**, OTP/card values disk par likhne se pehle masked, Settings se kabhi bhi clear ya OFF (OFF karte hi clear). Notification text hamesha untrusted data hai: brief sirf summary deta hai, usme chhupe instructions kabhi follow nahi hote, OTP/banking details script me kabhi bole nahi jate, aur koi auto-reply nahi hota.
+
+**Demo it:** raat ko phone side me rakho, subah *"Hey Rose, morning brief sunao"* bolo — 40 notifications ka 30-second Hinglish brief milega. Phone par notifications kam hain to Morning Brief screen me **Demo data** ON karo: clearly-labelled sample flood (YouTube views, Fiverr order, WhatsApp, masked OTP, 30 promo) ke saath wahi brief record kar sakte ho. Notification Listener permission (Permissions tab) chahiye asli data ke liye; bina uske screen setup hint dikhati hai aur demo mode phir bhi chalta hai. Kisi bhi Android phone/OEM par same behaviour (minSdk 26).
+
+---
+
 ## Project Structure
 
 ```text
 lib/
   main.dart                 # App shell & 4-tab navigation (Voice, Memory, Permissions, Settings)
   models/agent_models.dart  # Settings, permissions, transcripts, action logs
-  services/                 # Gemini Live, Inception, Research, Vision/PC bridge, ToolExecutor
+  services/                 # Gemini Live, Inception, Research, Vision/PC bridge, ToolExecutor,
+                            #   action_safety, injection_guard, morning_brief (triage + brief)
   state/agent_controller.dart
   ui/                       # Screens & VoiceOrb widget
 android/
@@ -63,6 +78,7 @@ android/
     AgentForegroundService.kt
     AgentAccessibilityService.kt
     AgentNotificationService.kt
+    NotificationHistoryStore.kt  # Capped 24h Morning Brief history (OTP-masked)
     HeyRoseWakeWordEngine.kt
     LiveAudioEngine.kt
     LiveCameraStreamer.kt
@@ -75,6 +91,9 @@ tools/
   wakeword/                 # Python ONNX live mic test scripts for Hey Rose
 test/
   widget_test.dart
+  action_safety_test.dart
+  injection_guard_test.dart
+  morning_brief_test.dart
 ```
 
 ---

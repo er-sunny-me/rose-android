@@ -594,6 +594,50 @@ class DeviceBridge {
     return res ?? {'ok': false};
   }
 
+  /// Capped 24h notification history for the Morning Brief. Degrades to
+  /// an empty list on builds/phones where the native side is unavailable.
+  Future<Map<String, dynamic>> getNotificationHistory({
+    int limit = 100,
+  }) async {
+    try {
+      final res = await _control.invokeMapMethod<String, dynamic>(
+        'getNotificationHistory',
+        {'limit': limit},
+      );
+      return res ?? {'ok': false, 'notifications': []};
+    } on MissingPluginException {
+      return {'ok': false, 'notifications': []};
+    } on PlatformException {
+      return {'ok': false, 'notifications': []};
+    }
+  }
+
+  Future<bool> clearNotificationHistory() async {
+    try {
+      final res = await _control.invokeMapMethod<String, dynamic>(
+        'clearNotificationHistory',
+      );
+      return res?['ok'] == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<void> setNotificationHistoryEnabled(bool enabled) async {
+    try {
+      await _control.invokeMethod(
+        'setNotificationHistoryEnabled',
+        {'enabled': enabled},
+      );
+    } on MissingPluginException {
+      // Older native build: history simply stays unavailable.
+    } on PlatformException {
+      // Best effort sync of the user's opt-in choice.
+    }
+  }
+
   // SQLite Vector Memory & Cron Jobs
   Future<Map<String, dynamic>> saveMemory({
     required String content,

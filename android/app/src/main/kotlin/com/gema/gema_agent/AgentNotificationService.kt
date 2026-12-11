@@ -72,17 +72,19 @@ class AgentNotificationService : NotificationListenerService() {
         }
         val canReply = findReplyAction(notif) != null
 
-        onNotificationPostedCallback?.invoke(
-            mapOf(
-                "key" to sbn.key,
-                "packageName" to pkg,
-                "appName" to appName,
-                "title" to title,
-                "text" to body,
-                "canReply" to canReply,
-                "postTime" to sbn.postTime
-            )
+        val payload = mapOf(
+            "key" to sbn.key,
+            "packageName" to pkg,
+            "appName" to appName,
+            "title" to title,
+            "text" to body,
+            "canReply" to canReply,
+            "postTime" to sbn.postTime
         )
+        // Morning Brief history: capped, 24h expiry, OTP-masked, and only
+        // while the user keeps it enabled in Settings.
+        NotificationHistoryStore.record(this, payload)
+        onNotificationPostedCallback?.invoke(payload)
     }
 
     fun getActiveNotificationsSummary(limit: Int = 20): List<Map<String, Any?>> {
