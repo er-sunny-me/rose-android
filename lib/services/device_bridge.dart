@@ -496,6 +496,72 @@ class DeviceBridge {
     return res ?? {'ok': false};
   }
 
+  // ---- Phone ↔ PC handoff (Update 7) ----------------------------------
+  // All degrade gracefully on builds/phones without the native side.
+
+  Future<String?> getHandoffDir() async {
+    try {
+      final res = await _control.invokeMapMethod<String, dynamic>(
+        'getHandoffDir',
+      );
+      if (res == null || res['ok'] != true) return null;
+      return res['path']?.toString();
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>> openHandoffFile(String path) async {
+    try {
+      final res = await _control.invokeMapMethod<String, dynamic>(
+        'openHandoffFile',
+        {'path': path},
+      );
+      return res ?? {'ok': false};
+    } on MissingPluginException {
+      return {'ok': false, 'error': 'Native side unavailable'};
+    } on PlatformException catch (e) {
+      return {'ok': false, 'error': e.message};
+    }
+  }
+
+  /// System document picker; the picked file is copied into the
+  /// handoff folder natively. Returns {ok, name, path, sizeBytes} or
+  /// {ok:false, cancelled:true}.
+  Future<Map<String, dynamic>> pickHandoffFile() async {
+    try {
+      final res = await _control.invokeMapMethod<String, dynamic>(
+        'pickHandoffFile',
+      );
+      return res ?? {'ok': false};
+    } on MissingPluginException {
+      return {'ok': false, 'error': 'Native side unavailable'};
+    } on PlatformException catch (e) {
+      return {'ok': false, 'error': e.message};
+    }
+  }
+
+  Future<bool> startFindMyPhone() async {
+    try {
+      final res = await _control.invokeMapMethod<String, dynamic>(
+        'startFindMyPhone',
+      );
+      return res?['ok'] == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<void> stopFindMyPhone() async {
+    try {
+      await _control.invokeMethod('stopFindMyPhone');
+    } catch (_) {}
+  }
+
   Future<Map<String, dynamic>> searchContacts(String query) async {
     final res = await _control.invokeMapMethod<String, dynamic>(
       'searchContacts',

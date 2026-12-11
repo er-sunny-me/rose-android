@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../models/agent_models.dart';
 import '../../state/agent_controller.dart';
 import '../widgets/voice_orb.dart';
+import 'handoff_screen.dart';
 import 'macros_screen.dart';
 import 'mcp_screen.dart';
 import 'memory_manager_screen.dart';
@@ -96,8 +98,10 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                   IconButton(
                     tooltip: 'Clear logs',
                     onPressed: c.clearLogs,
-                    icon: const Icon(Icons.delete_sweep_outlined,
-                        color: Color(0xFF94A3B8)),
+                    icon: const Icon(
+                      Icons.delete_sweep_outlined,
+                      color: Color(0xFF94A3B8),
+                    ),
                   ),
               ],
             ),
@@ -114,21 +118,30 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                   if (!hasKey || !perms.coreReady)
                     Padding(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 4),
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 10),
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF422006).withValues(alpha: 0.55),
+                          color: const Color(0xFF422006)
+                              .withValues(alpha: 0.55),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                               color: const Color(0xFFF59E0B)
-                                  .withValues(alpha: 0.45)),
+                                .withValues(alpha: 0.45),
+                          ),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.warning_amber_rounded,
-                                color: Color(0xFFFBBF24), size: 20),
+                            const Icon(
+                              Icons.warning_amber_rounded,
+                              color: Color(0xFFFBBF24),
+                              size: 20,
+                            ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -136,7 +149,9 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                                     ? 'Gemini API key add karein (Settings mein).'
                                     : 'Full phone control ke liye Mic & Accessibility enable karein.',
                                 style: const TextStyle(
-                                    fontSize: 12.5, color: Color(0xFFFEF3C7)),
+                                  fontSize: 12.5,
+                                  color: Color(0xFFFEF3C7),
+                                ),
                               ),
                             ),
                             TextButton(
@@ -153,22 +168,27 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                   if (c.lastError != null)
                     Padding(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 4),
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
                       child: Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color:
-                              const Color(0xFF450A0A).withValues(alpha: 0.65),
+                          color: const Color(0xFF450A0A)
+                              .withValues(alpha: 0.65),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                               color: const Color(0xFFEF4444)
-                                  .withValues(alpha: 0.5)),
+                                .withValues(alpha: 0.5),
+                          ),
                         ),
                         child: Text(
                           c.lastError!,
                           style: const TextStyle(
-                              fontSize: 12, color: Color(0xFFFECACA)),
+                            fontSize: 12,
+                            color: Color(0xFFFECACA),
+                          ),
                         ),
                       ),
                     ),
@@ -209,7 +229,9 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                           runSpacing: 8,
                           children: [
                             FilledButton.tonalIcon(
-                              onPressed: c.isSessionActive ? c.toggleMute : null,
+                              onPressed: c.isSessionActive
+                                  ? c.toggleMute
+                                  : null,
                               icon: Icon(
                                 c.isMuted
                                     ? Icons.mic_off_rounded
@@ -222,7 +244,8 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                               onPressed: () {
                                 c.updateSettings(
                                   c.settings.copyWith(
-                                      speakerphone: !c.settings.speakerphone),
+                                    speakerphone: !c.settings.speakerphone,
+                                  ),
                                 );
                               },
                               icon: Icon(
@@ -231,9 +254,11 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                                     : Icons.hearing_rounded,
                                 size: 18,
                               ),
-                              label: Text(c.settings.speakerphone
+                              label: Text(
+                                c.settings.speakerphone
                                   ? 'Speaker'
-                                  : 'Earpiece'),
+                                    : 'Earpiece',
+                              ),
                             ),
                             FilledButton.tonalIcon(
                               style: c.cameraVisionActive
@@ -256,7 +281,8 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                                       SnackBar(
                                         content: Text(
                                             res['error']?.toString() ??
-                                                'Camera failed'),
+                                              'Camera failed',
+                                        ),
                                       ),
                                     );
                                   }
@@ -269,11 +295,14 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                                 size: 18,
                               ),
                               label: Text(
-                                  c.cameraVisionActive ? 'Cam ON' : 'Camera'),
+                                c.cameraVisionActive ? 'Cam ON' : 'Camera',
+                              ),
                             ),
                             FilterChip(
-                              label: const Text('Live Screen',
-                                  style: TextStyle(fontSize: 12)),
+                              label: const Text(
+                                'Live Screen',
+                                style: TextStyle(fontSize: 12),
+                              ),
                               avatar: Icon(
                                 Icons.screen_share_outlined,
                                 size: 16,
@@ -284,8 +313,9 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                               selected: c.settings.continuousScreenStream,
                               onSelected: (v) {
                                 c.updateSettings(
-                                  c.settings
-                                      .copyWith(continuousScreenStream: v),
+                                  c.settings.copyWith(
+                                    continuousScreenStream: v,
+                                  ),
                                 );
                               },
                             ),
@@ -311,7 +341,8 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
                                   color: const Color(0xFF38BDF8)
-                                      .withValues(alpha: 0.5)),
+                                    .withValues(alpha: 0.5),
+                              ),
                             ),
                             child: Row(
                               children: [
@@ -331,7 +362,8 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                                           color: const Color(0xFF0B0F19),
                                           child: const Icon(
                                               Icons.camera_alt_rounded,
-                                              size: 20),
+                                            size: 20,
+                                          ),
                                         ),
                                 ),
                                 const SizedBox(width: 10),
@@ -340,20 +372,25 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                                     'Live Camera Vision (${c.cameraFacing}) streaming to Rose...',
                                     style: const TextStyle(
                                         fontSize: 12,
-                                        color: Color(0xFFCBD5E1)),
+                                      color: Color(0xFFCBD5E1),
+                                    ),
                                   ),
                                 ),
                                 IconButton(
                                   tooltip: 'Switch camera',
                                   onPressed: c.switchCameraFacing,
-                                  icon: const Icon(Icons.cameraswitch_rounded,
-                                      size: 20),
+                                  icon: const Icon(
+                                    Icons.cameraswitch_rounded,
+                                    size: 20,
+                                  ),
                                 ),
                                 IconButton(
                                   tooltip: 'Close camera',
                                   onPressed: () => c.setCameraVision(false),
-                                  icon:
-                                      const Icon(Icons.close_rounded, size: 20),
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 20,
+                                  ),
                                 ),
                               ],
                             ),
@@ -423,8 +460,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) =>
-                                  MorningBriefScreen(controller: c),
+                              builder: (_) => MorningBriefScreen(controller: c),
                             ),
                           );
                         },
@@ -573,7 +609,6 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                   ),
                   const SizedBox(height: 10),
 
-
                   // MCP card (Update 5)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -694,6 +729,105 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                   ),
                   const SizedBox(height: 10),
 
+                  // Phone ↔ PC handoff card (Update 7)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Material(
+                      color: const Color(0xFF131A2B),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: c.handoffRunning
+                              ? const Color(0xFF34D399)
+                              : const Color(0xFF283548),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.swap_horiz_rounded,
+                          color: c.handoffRunning
+                              ? const Color(0xFF34D399)
+                              : const Color(0xFF38BDF8),
+                        ),
+                        title: Row(
+                          children: [
+                            const Text(
+                              'Phone ↔ PC',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (c.handoffRunning) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF34D399),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Text(
+                                  'ON',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF052E1B),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            if (c.handoffUnreadCount > 0) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF472B6),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  '${c.handoffUnreadCount} naya',
+                                  style: const TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF2B0A1B),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        subtitle: Text(
+                          c.handoffRinging
+                              ? 'Phone baj raha hai — band karne ke liye kholo'
+                              : c.handoffRunning
+                              ? 'PC se jude ho: ${c.handoffUrl}'
+                              : 'Clipboard, file, link PC se badlo — '
+                                    'PC se phone bhi bajao',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Color(0xFF64748B),
+                        ),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => HandoffScreen(controller: c),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
                   // Feed Toggle (Transcript vs Actions)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -701,8 +835,10 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                       segments: [
                         ButtonSegment(
                           value: 0,
-                          icon: const Icon(Icons.chat_bubble_outline_rounded,
-                              size: 16),
+                          icon: const Icon(
+                            Icons.chat_bubble_outline_rounded,
+                            size: 16,
+                          ),
                           label: Text('Voice Log (${c.transcripts.length})'),
                         ),
                         ButtonSegment(
@@ -763,8 +899,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                       fillColor: const Color(0xFF131A2B),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(24),
-                        borderSide:
-                            const BorderSide(color: Color(0xFF334155)),
+                        borderSide: const BorderSide(color: Color(0xFF334155)),
                       ),
                     ),
                   ),
@@ -830,7 +965,9 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
               child: Text(
                 item.text,
                 style: const TextStyle(
-                    fontSize: 11.5, color: Color(0xFF94A3B8)),
+                  fontSize: 11.5,
+                  color: Color(0xFF94A3B8),
+                ),
               ),
             ),
           );
@@ -942,10 +1079,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                       const SizedBox(height: 4),
                       Text(
                         act.resultSummary!,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: badgeColor,
-                        ),
+                        style: TextStyle(fontSize: 11.5, color: badgeColor),
                       ),
                     ],
                     if (act.beforeShot != null || act.afterShot != null) ...[
@@ -1021,10 +1155,19 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('Before',
-                        style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8))),
+                    const Text(
+                      'Before',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF94A3B8),
+                      ),
+                    ),
                     const SizedBox(height: 6),
-                    Image.memory(act.beforeShot!, width: 150, fit: BoxFit.contain),
+                    Image.memory(
+                      act.beforeShot!,
+                      width: 150,
+                      fit: BoxFit.contain,
+                    ),
                   ],
                 ),
               if (act.beforeShot != null && act.afterShot != null)
@@ -1033,10 +1176,19 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('After',
-                        style: TextStyle(fontSize: 11.5, color: Color(0xFF34D399))),
+                    const Text(
+                      'After',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF34D399),
+                      ),
+                    ),
                     const SizedBox(height: 6),
-                    Image.memory(act.afterShot!, width: 150, fit: BoxFit.contain),
+                    Image.memory(
+                      act.afterShot!,
+                      width: 150,
+                      fit: BoxFit.contain,
+                    ),
                   ],
                 ),
             ],

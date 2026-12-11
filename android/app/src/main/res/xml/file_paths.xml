@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Phone ↔ PC handoff received/offered files (Update 7) -->
+    <external-files-path
+        name="handoff_downloads"
+        path="Download/RoseHandoff/" />
+    <files-path
+        name="handoff_internal"
+        path="RoseHandoff/" />
+</paths>

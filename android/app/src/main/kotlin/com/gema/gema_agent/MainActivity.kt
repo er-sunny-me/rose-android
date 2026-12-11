@@ -38,6 +38,7 @@ class MainActivity : FlutterActivity() {
         private const val EVENTS_CHANNEL = "com.gema.agent/events"
         private const val REQ_PERMISSIONS = 1001
         private const val REQ_ASSISTANT_ROLE = 1002
+        private const val REQ_PICK_HANDOFF_FILE = 1003
         const val ACTION_ASSIST_WAKE = "com.gema.gema_agent.ASSIST_WAKE"
         const val ACTION_SILENT_CRON = "com.gema.gema_agent.SILENT_CRON"
         const val ACTION_DAILY_DIGEST = "com.gema.gema_agent.DAILY_DIGEST"
@@ -79,6 +80,7 @@ class MainActivity : FlutterActivity() {
 
     private var pendingPermResult: MethodChannel.Result? = null
     private var pendingRoleResult: MethodChannel.Result? = null
+    private var pendingPickResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -898,6 +900,35 @@ class MainActivity : FlutterActivity() {
                 val text = call.argument<String>("text") ?: ""
                 result.success(deviceController.setClipboard(text))
             }
+            // Phone ↔ PC handoff (Update 7)
+            "getHandoffDir" -> result.success(deviceController.getHandoffDir())
+            "openHandoffFile" -> {
+                val path = call.argument<String>("path") ?: ""
+                result.success(deviceController.openHandoffFile(path))
+            }
+            "pickHandoffFile" -> {
+                if (pendingPickResult != null) {
+                    result.success(mapOf("ok" to false, "error" to "Picker pehle se khula hai"))
+                } else {
+                    pendingPickResult = result
+                    try {
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                        startActivityForResult(intent, REQ_PICK_HANDOFF_FILE)
+                    } catch (t: Throwable) {
+                        pendingPickResult = null
+                        result.success(
+                            mapOf("ok" to false, "error" to (t.message ?: "Picker nahi khula"))
+                        )
+                    }
+                }
+            }
+            "startFindMyPhone" -> result.success(FindMyPhone.start(this))
+            "stopFindMyPhone" -> result.success(FindMyPhone.stop(this))
+            "findMyPhoneStatus" ->
+                result.success(mapOf("ok" to true, "ringing" to FindMyPhone.isRinging))
             "searchContacts" -> {
                 val q = call.argument<String>("query") ?: ""
                 result.success(deviceController.searchContacts(q))
@@ -1296,6 +1327,67 @@ class MainActivity : FlutterActivity() {
             }
             pendingRoleResult?.success(isHeld)
             pendingRoleResult = null
+        }
+        if (requestCode == REQ_PICK_HANDOFF_FILE) {
+            val pending = pendingPickResult
+            pendingPickResult = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null) {
+                pending?.success(mapOf("ok" to false, "cancelled" to true))
+                return
+            }
+            // Copy the picked file into the handoff folder on a worker
+            // thread; the PC then downloads that copy.
+            Thread {
+                val out = copyPickedFileToHandoff(uri)
+                mainHandler.post { pending?.success(out) }
+            }.start()
+        }
+    }
+
+    private fun copyPickedFileToHandoff(uri: Uri): Map<String, Any?> {
+        return try {
+            var displayName = "rose-file"
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(
+                    android.provider.OpenableColumns.DISPLAY_NAME
+                )
+                if (idx >= 0 && cursor.moveToFirst()) {
+                    cursor.getString(idx)?.let { displayName = it }
+                }
+            }
+            val safeName = displayName
+                .substringAfterLast('/')
+                .substringAfterLast('\\')
+                .replace(Regex("[\\u0000-\\u001f\\u007f<>:\"|?*]"), "_")
+                .trimStart('.', ' ')
+                .ifEmpty { "rose-file" }
+            val dir = deviceController.handoffDir()
+            var target = java.io.File(dir, safeName)
+            var n = 1
+            while (target.exists()) {
+                val dot = safeName.lastIndexOf('.')
+                val renamed = if (dot > 0) {
+                    safeName.substring(0, dot) + " ($n)" + safeName.substring(dot)
+                } else {
+                    "$safeName ($n)"
+                }
+                target = java.io.File(dir, renamed)
+                n++
+            }
+            val input = contentResolver.openInputStream(uri)
+                ?: return mapOf("ok" to false, "error" to "File padh nahi payi")
+            input.use { ins ->
+                target.outputStream().use { outs -> ins.copyTo(outs) }
+            }
+            mapOf(
+                "ok" to true,
+                "name" to target.name,
+                "path" to target.absolutePath,
+                "sizeBytes" to target.length()
+            )
+        } catch (t: Throwable) {
+            mapOf("ok" to false, "error" to (t.message ?: "Copy fail ho gaya"))
         }
     }
 

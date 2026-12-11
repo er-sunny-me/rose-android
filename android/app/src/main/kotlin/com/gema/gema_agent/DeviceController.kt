@@ -25,7 +25,11 @@ import android.provider.AlarmClock
 import android.provider.ContactsContract
 import android.provider.Settings
 import android.view.KeyEvent
+import android.os.Environment
+import android.webkit.MimeTypeMap
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
 import java.net.URLEncoder
 
 class DeviceController(val appContext: Context) {
@@ -459,6 +463,57 @@ class DeviceController(val appContext: Context) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("gema_clipboard", text))
         return mapOf("ok" to true, "copiedLength" to text.length)
+    }
+
+    // ---- Phone ↔ PC handoff (Update 7) --------------------------------
+    // Received files land in the app-specific Downloads/RoseHandoff
+    // folder: visible to the user, no storage permission needed, and
+    // nothing opens until the user taps Open in Rose.
+
+    fun handoffDir(): File {
+        val base = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: context.filesDir
+        val dir = File(base, "RoseHandoff")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    fun getHandoffDir(): Map<String, Any?> {
+        return try {
+            mapOf("ok" to true, "path" to handoffDir().absolutePath)
+        } catch (t: Throwable) {
+            mapOf("ok" to false, "error" to (t.message ?: "dir failed"))
+        }
+    }
+
+    /** Open a received file with the user's chosen app (explicit tap). */
+    fun openHandoffFile(path: String): Map<String, Any?> {
+        return try {
+            val file = File(path)
+            if (!file.exists()) {
+                return mapOf("ok" to false, "error" to "File nahi mili")
+            }
+            val uri = FileProvider.getUriForFile(
+                context,
+                context.packageName + ".fileprovider",
+                file
+            )
+            val ext = file.extension.lowercase()
+            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+                ?: "*/*"
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            mapOf("ok" to true)
+        } catch (t: Throwable) {
+            mapOf(
+                "ok" to false,
+                "error" to (t.message ?: "Is file ko kholne wala app nahi mila")
+            )
+        }
     }
 
     fun searchContacts(query: String): Map<String, Any?> {

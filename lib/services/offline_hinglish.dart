@@ -29,6 +29,10 @@ enum OfflineIntent {
   memoryList,
   memoryForget,
   memorySave,
+  handoffSend,
+  handoffInbox,
+  handoffRingGuide,
+  handoffRingStop,
   help,
   unknown,
 }
@@ -89,6 +93,9 @@ class OfflineHinglishParser {
     'Kya yaad hai tumhe?',
     'Yaad rakho mera office 10 baje khulta hai',
     'Bhool jao office wali baat',
+    'PC par bhej do https://example.com',
+    'PC se kya aaya hai?',
+    'Phone bajao',
   ];
 
   static const String helpText =
@@ -98,6 +105,8 @@ class OfflineHinglishParser {
       'sunana, aapke sikhaaye hue macros chalana (naam bolo, jaise "video mode"), '
       'yaadein batana ("kya yaad hai tumhe"), nayi baat yaad rakhna '
       '("yaad rakho ...") aur bhoolna ("bhool jao ...", confirm ke baad), '
+      'PC par link/note bhejna ("PC par bhej do ...") aur PC se aaya '
+      'hua padhna ("PC se kya aaya hai"), '
       'aur call karna — call se pehle main hamesha confirm karungi. '
       'Example bolo: "torch jalao", "subah saat baje ka alarm lagao", '
       '"WhatsApp kholo", ya "battery kitni hai".';
@@ -164,8 +173,7 @@ class OfflineHinglishParser {
         phrase('mere skills')) {
       return make(OfflineIntent.macroList);
     }
-    if ((has('macro') || has('skill')) &&
-        hasAny(['chalao', 'chala', 'run'])) {
+    if ((has('macro') || has('skill')) && hasAny(['chalao', 'chala', 'run'])) {
       final query = tokens
           .where(
             (t) => !{
@@ -188,6 +196,66 @@ class OfflineHinglishParser {
         slots: {'macroQuery': query},
         spokenHint: query.isEmpty
             ? 'Kaunsa macro chalau? Example: "macro chalao video mode".'
+            : null,
+      );
+    }
+
+    // Phone ↔ PC handoff (Update 7). Payload comes from the raw text
+    // so links survive normalization.
+    if (phrase('pc se kya aaya') ||
+        phrase('pc se kya aya') ||
+        phrase('computer se kya aaya') ||
+        phrase('pc wala inbox') ||
+        phrase('pc inbox')) {
+      return make(OfflineIntent.handoffInbox);
+    }
+    if (phrase('bajna band') ||
+        phrase('ring band') ||
+        phrase('bajana band') ||
+        phrase('phone band karo bajna')) {
+      return make(OfflineIntent.handoffRingStop);
+    }
+    if (phrase('phone bajao') ||
+        phrase('phone bajana') ||
+        phrase('find my phone') ||
+        phrase('phone dhundho')) {
+      return make(
+        OfflineIntent.handoffRingGuide,
+        spokenHint:
+            'Phone bajana PC se hota hai: PC browser me handoff page '
+            'kholo aur "Phone bajao" dabao, ya script se ring chalao. '
+            'Pehle Rose me Phone ↔ PC handoff ON rakho. Baj raha ho to '
+            'bolo "bajna band karo".',
+      );
+    }
+    if ((has('pc') || has('computer') || has('laptop')) &&
+        hasAny(['bhej', 'bhejo', 'bhejna', 'send'])) {
+      var payload = raw
+          .replaceFirst(
+            RegExp(
+              r'^(rose[, ]*)?(yeh|ye|is|isko)?\s*'
+              r'(pc|computer|laptop)\s+(par|pe|ko|me|mein)\s+'
+              r'(bhej\s*do|bhejo|bhej|send\s*karo|send)[, :]*',
+              caseSensitive: false,
+            ),
+            '',
+          )
+          .replaceFirst(
+            RegExp(
+              r'\s*(pc|computer|laptop)\s+(par|pe|ko|me|mein)\s+'
+              r'(bhej\s*do|bhejo|bhej|send\s*karo|send)\s*$',
+              caseSensitive: false,
+            ),
+            '',
+          )
+          .trim();
+      if (payload.toLowerCase() == text) payload = '';
+      return make(
+        OfflineIntent.handoffSend,
+        slots: {'payload': payload},
+        spokenHint: payload.isEmpty
+            ? 'Kya bhejun PC par? Example: "PC par bhej do '
+                  'https://example.com" ya koi note bolo.'
             : null,
       );
     }
@@ -240,9 +308,23 @@ class OfflineHinglishParser {
       final query = tokens
           .where(
             (t) => !{
-              'bhool', 'jao', 'ja', 'forget', 'ye', 'yeh', 'woh', 'wo',
-              'baat', 'memory', 'yaad', 'rose', 'please', 'karo', 'kar',
-              'do', 'delete',
+              'bhool',
+              'jao',
+              'ja',
+              'forget',
+              'ye',
+              'yeh',
+              'woh',
+              'wo',
+              'baat',
+              'memory',
+              'yaad',
+              'rose',
+              'please',
+              'karo',
+              'kar',
+              'do',
+              'delete',
             }.contains(t),
           )
           .join(' ')
@@ -257,7 +339,9 @@ class OfflineHinglishParser {
             : null,
       );
     }
-    if (phrase('yaad rakho') || phrase('yaad rakhna') || phrase('yaad kar lo')) {
+    if (phrase('yaad rakho') ||
+        phrase('yaad rakhna') ||
+        phrase('yaad kar lo')) {
       final idx = text.indexOf('yaad');
       var content = idx >= 0 ? raw.substring(0) : raw;
       // Strip the command prefix from the raw text, keep the fact itself.
@@ -272,8 +356,10 @@ class OfflineHinglishParser {
           .trim();
       if (content.isEmpty || content.toLowerCase() == text) {
         content = tokens
-            .where((t) => !{'yaad', 'rakho', 'rakhna', 'kar', 'lo', 'rose'}
-                .contains(t))
+            .where(
+              (t) =>
+                  !{'yaad', 'rakho', 'rakhna', 'kar', 'lo', 'rose'}.contains(t),
+            )
             .join(' ')
             .trim();
       }
@@ -821,6 +907,14 @@ class OfflineHinglishParser {
     'घंटे': 'ghante',
     'कॉल': 'call',
     'फोन': 'phone',
+    'पीसी': 'pc',
+    'कंप्यूटर': 'computer',
+    'भेजो': 'bhejo',
+    'भेज': 'bhej',
+    'बजाओ': 'bajao',
+    'आया': 'aaya',
+    'से': 'se',
+    'पर': 'par',
     'बैटरी': 'battery',
     'कितनी': 'kitni',
     'कितने': 'kitne',

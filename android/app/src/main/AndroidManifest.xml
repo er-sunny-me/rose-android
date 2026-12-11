@@ -17,6 +17,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.DISABLE_KEYGUARD" />
@@ -171,6 +172,26 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/gema_widget_info" />
+        </receiver>
+
+        <!-- Phone ↔ PC handoff (Update 7): open received files via
+             FileProvider; find-my-phone Stop action. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <receiver
+            android:name=".FindMyPhoneReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.gema.gema_agent.STOP_FIND_MY_PHONE" />
+            </intent-filter>
         </receiver>
 
         <receiver

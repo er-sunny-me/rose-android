@@ -125,6 +125,24 @@ Rose ko yaad hai — aur control mere haath me hai. Phone badlo to yaadein bhi s
 
 ---
 
+## Phone ↔ PC Handoff (Update 7)
+
+Phone par copy, PC par paste — aur PC se phone bajao. MCP server se alag, apna port/token/toggle; **default OFF**, sirf ghar ke LAN par, auto-off (default 30 min).
+
+- **PC par kuch install nahi**: Rose me home → **Phone ↔ PC** card → server ON karo → PC browser me `http://<phone-ip>:8766/handoff` kholo, token paste karo. Wahi page se clipboard lao/bhejo, file drag-drop karo, link bhejo, phone bajao, photo maango. Script pasand hai to `tools/rose_handoff.py` (stdlib only): `ROSE_HOST`/`ROSE_TOKEN` set karke `clipboard get`, `send-file photo.jpg`, `inbox`, `ring`, `snapshot`.
+- **Clipboard**: PC phone ka clipboard maange to phone par **confirm card** aata hai — **Clipboard trusted** toggle ON ho to bina puche milta hai, lekin OTP/password/card jaisa clipboard trusted me bhi puchega. PC se bheja text seedha phone clipboard par + notification.
+- **File drop**: PC → phone max 50 MB, `Downloads/RoseHandoff` folder me, notification ke saath — file **apne aap kabhi nahi khulti**, Rose screen se **Kholo** dabana padta hai. `.apk/.exe/.sh` jaisi executable files seedha refuse. Ulta: phone par **File chuno PC ke liye** (system picker) → 30 minute tak PC page/script se download.
+- **Continue-on-PC inbox**: voice se bolo *"PC par bhej do https://…"* ya screen se likhkar bhejo; PC page/script `inbox` se padh lega. PC se bheja link/note phone ke inbox me aata hai — link kholne se pehle domain dikhakar confirm hota hai. *"PC se kya aaya hai?"* bolne par Rose suna degi.
+- **Find-my-phone**: PC se **Phone bajao** → alarm-stream ringtone zor se (silent/DND me bhi, zyadaatar phones par) + vibration + flashlight blink, 30 second. Band karna: notification ka **Stop**, Rose screen ka button, PC se stop, ya bolo *"bajna band karo"*. Ring ke liye token + ring toggle dono chahiye (gum phone ke liye confirm nahi rakha — yahi point hai).
+- **Camera snapshot**: PC photo maange to **har baar phone par confirm card** — Full Access me bhi. Allow karo to ek photo kheench kar PC ko jati hai; chupke se/background capture kabhi nahi. Mic/voice-note abhi nahi hai (next step).
+- **Safety**: har request par bearer token (constant-time check), sirf private-LAN IP, rate limit, size caps, har transfer log me (time/IP/action — token kabhi nahi), token Keystore secure store me.
+
+**Demo it:** Phone ↔ PC ON karo → PC browser me page kholo, token daalo → phone par kuch copy karke PC page se **Phone ka clipboard lao** dabao (phone par confirm aayega, Allow karo — text PC par!). Phir ek photo drag-drop karo, phone par notification + file dikhegi. Phir phone sofa ke neeche chhupao aur PC se **Phone bajao** dabao. Aakhir me **photo maango** — phone par confirm card dikhakar privacy point banao.
+
+**Limits, sach me:** LAN par plain HTTP hai — sirf bharose wale ghar ke Wi-Fi par ON karo, kaam ho to OFF (auto-off madad karta hai). Dono device same Wi-Fi par hone chahiye; kuch routers "AP isolation" se phone-PC baat rok dete hain. Server chalte time Rose app khula rakho. Version 1.6.0.
+
+---
+
 ## Project Structure
 
 ```text
@@ -134,7 +152,8 @@ lib/
   services/                 # Gemini Live, Inception, Research, Vision/PC bridge, ToolExecutor,
                             #   action_safety, injection_guard, morning_brief (triage + brief),
                             #   offline_hinglish (offline Hinglish parser), macro_recorder (macros/skills),
-                            #   mcp (MCP client + LAN server), memory_manager (yaadein + encrypted backup)
+                            #   mcp (MCP client + LAN server), memory_manager (yaadein + encrypted backup),
+                            #   handoff (Phone ↔ PC clipboard/file/inbox/ring/snapshot)
   state/agent_controller.dart
   ui/                       # Screens & VoiceOrb widget
 android/
@@ -146,6 +165,7 @@ android/
     AgentNotificationService.kt
     NotificationHistoryStore.kt  # Capped 24h Morning Brief history (OTP-masked)
     OfflineSpeechController.kt   # Built-in hi-IN recognizer (prefer-offline) + TTS + connectivity
+    FindMyPhone.kt            # Find-my-phone ring + vibration + flashlight + Stop notification
     HeyRoseWakeWordEngine.kt
     LiveAudioEngine.kt
     LiveCameraStreamer.kt
@@ -154,6 +174,7 @@ android/
     OverlayHudController.kt
     ...
 tools/
+  rose_handoff.py           # PC companion for Phone ↔ PC handoff (stdlib only)
   adb/                      # USB ADB deep-access & local TCP 5555 setup scripts
   wakeword/                 # Python ONNX live mic test scripts for Hey Rose
 test/
@@ -165,6 +186,7 @@ test/
   macro_recorder_test.dart
   mcp_test.dart
   memory_manager_test.dart
+  handoff_test.dart
 ```
 
 ---
