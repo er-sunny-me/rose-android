@@ -176,6 +176,68 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
 
+  Widget _buildOfflineHinglishSection(AgentController c, AgentSettings s) {
+    return Material(
+      color: const Color(0xFF131A2B),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Color(0xFF283548)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          const ListTile(
+            leading: Icon(Icons.offline_bolt_rounded,
+                color: Color(0xFF38BDF8)),
+            title: Text('Offline Hinglish Mode'),
+            subtitle: Text(
+              'Internet band ho to Rose on-device Hinglish commands '
+              'chalati hai: torch, alarm, timer, app kholna, battery, '
+              'time, volume, reminder, morning brief. Koi API call nahi. '
+              'Voice ke liye phone par Hindi offline voice pack chahiye; '
+              'type karke hamesha chalta hai.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ),
+          SwitchListTile(
+            title: const Text('Offline Hinglish ON'),
+            subtitle: const Text(
+              'Internet na ho to commands offline parse karo',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: s.offlineHinglishEnabled,
+            onChanged: (v) =>
+                c.updateSettings(s.copyWith(offlineHinglishEnabled: v)),
+          ),
+          const Divider(height: 1, color: Color(0xFF233044)),
+          SwitchListTile(
+            title: const Text('Force offline (demo)'),
+            subtitle: const Text(
+              'Internet hote hue bhi offline mode — video demo ke liye',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: s.offlineForceMode,
+            onChanged: s.offlineHinglishEnabled
+                ? (v) => c.updateSettings(s.copyWith(offlineForceMode: v))
+                : null,
+          ),
+          const Divider(height: 1, color: Color(0xFF233044)),
+          SwitchListTile(
+            title: const Text('Offline jawab bolo (TTS)'),
+            subtitle: const Text(
+              'Rose jawab Hindi voice me bolti hai (phone ki TTS voice)',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: s.offlineTtsEnabled,
+            onChanged: s.offlineHinglishEnabled
+                ? (v) => c.updateSettings(s.copyWith(offlineTtsEnabled: v))
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildMorningBriefSection(AgentController c, AgentSettings s) {
     final timeParts = s.morningBriefTime.split(':');
     final briefTime = TimeOfDay(
@@ -725,6 +787,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 14),
 
           _buildMorningBriefSection(c, s),
+
+          const SizedBox(height: 14),
+
+          _buildOfflineHinglishSection(c, s),
 
           const SizedBox(height: 14),
 

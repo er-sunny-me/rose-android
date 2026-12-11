@@ -153,6 +153,9 @@ class AgentSettings {
   final bool morningBriefCreatorMode;
   final bool morningBriefIncludePromo;
   final bool notificationHistoryEnabled;
+  final bool offlineHinglishEnabled;
+  final bool offlineForceMode;
+  final bool offlineTtsEnabled;
 
   const AgentSettings({
     this.apiKey = '',
@@ -189,6 +192,9 @@ class AgentSettings {
     this.morningBriefCreatorMode = true,
     this.morningBriefIncludePromo = false,
     this.notificationHistoryEnabled = true,
+    this.offlineHinglishEnabled = true,
+    this.offlineForceMode = false,
+    this.offlineTtsEnabled = true,
   });
 
   static const List<String> reasoningEfforts = ['low', 'medium', 'high'];
@@ -261,6 +267,9 @@ class AgentSettings {
     bool? morningBriefCreatorMode,
     bool? morningBriefIncludePromo,
     bool? notificationHistoryEnabled,
+    bool? offlineHinglishEnabled,
+    bool? offlineForceMode,
+    bool? offlineTtsEnabled,
   }) {
     return AgentSettings(
       apiKey: apiKey ?? this.apiKey,
@@ -310,6 +319,10 @@ class AgentSettings {
           morningBriefIncludePromo ?? this.morningBriefIncludePromo,
       notificationHistoryEnabled:
           notificationHistoryEnabled ?? this.notificationHistoryEnabled,
+      offlineHinglishEnabled:
+          offlineHinglishEnabled ?? this.offlineHinglishEnabled,
+      offlineForceMode: offlineForceMode ?? this.offlineForceMode,
+      offlineTtsEnabled: offlineTtsEnabled ?? this.offlineTtsEnabled,
     );
   }
 
@@ -377,6 +390,9 @@ class AgentSettings {
         'morningBriefCreatorMode': morningBriefCreatorMode,
         'morningBriefIncludePromo': morningBriefIncludePromo,
         'notificationHistoryEnabled': notificationHistoryEnabled,
+        'offlineHinglishEnabled': offlineHinglishEnabled,
+        'offlineForceMode': offlineForceMode,
+        'offlineTtsEnabled': offlineTtsEnabled,
       };
 
   factory AgentSettings.fromJsonString(String raw) {
@@ -432,6 +448,10 @@ class AgentSettings {
           (map['morningBriefIncludePromo'] as bool?) ?? false,
       notificationHistoryEnabled:
           (map['notificationHistoryEnabled'] as bool?) ?? true,
+      offlineHinglishEnabled:
+          (map['offlineHinglishEnabled'] as bool?) ?? true,
+      offlineForceMode: (map['offlineForceMode'] as bool?) ?? false,
+      offlineTtsEnabled: (map['offlineTtsEnabled'] as bool?) ?? true,
     );
   }
 }

@@ -7,6 +7,7 @@ import '../services/action_safety.dart';
 import '../services/agent_tools.dart';
 import '../services/injection_guard.dart';
 import '../services/morning_brief.dart';
+import '../services/offline_hinglish.dart';
 import '../services/device_bridge.dart';
 import '../services/gemini_live_client.dart';
 import '../services/inception_client.dart';
@@ -90,6 +91,13 @@ class AgentController extends ChangeNotifier {
   MorningBrief? _morningBrief;
   bool _morningBriefLoading = false;
   bool _morningBriefDemo = false;
+  bool? _isOnline;
+  bool _airplaneMode = false;
+  bool _offlineListening = false;
+  bool _offlineRunning = false;
+  String? _lastOfflineCommand;
+  String? _lastOfflineResponse;
+  Timer? _connectivityTimer;
 
   void _pushScreenKeepOn() {
     _activeScreenKeepCount++;
@@ -187,6 +195,18 @@ class AgentController extends ChangeNotifier {
   MorningBrief? get morningBrief => _morningBrief;
   bool get morningBriefLoading => _morningBriefLoading;
   bool get morningBriefDemo => _morningBriefDemo;
+  bool? get isOnline => _isOnline;
+  bool get airplaneMode => _airplaneMode;
+  bool get offlineListening => _offlineListening;
+  bool get offlineRunning => _offlineRunning;
+  String? get lastOfflineCommand => _lastOfflineCommand;
+  String? get lastOfflineResponse => _lastOfflineResponse;
+
+  /// Offline Hinglish routing is active when the user forced it (demo)
+  /// or the phone currently has no internet (airplane mode included).
+  bool get offlineModeActive =>
+      _settings.offlineHinglishEnabled &&
+      (_settings.offlineForceMode || _isOnline == false);
 
   /// Show the confirm card for a confirm-tier action and wait for the
   /// user (tap Allow/Deny, or spoken yes/no). Requests are serialized so
@@ -248,6 +268,12 @@ class AgentController extends ChangeNotifier {
     await _loadSettings();
     await _syncNativeMercuryPrefs();
     await refreshPermissions();
+    await refreshConnectivity();
+    _connectivityTimer?.cancel();
+    _connectivityTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => unawaited(refreshConnectivity()),
+    );
     bool launchedForWake = false;
     try {
       final wakeMap = await _bridge.consumePendingAssistWake();
@@ -822,6 +848,16 @@ class AgentController extends ChangeNotifier {
     if (isSessionActive) return;
     _lastError = null;
 
+    // Offline Hinglish mode: no internet (or forced for demo) means the
+    // orb listens on-device instead of connecting to Gemini Live.
+    if (_settings.offlineHinglishEnabled) {
+      if (_isOnline == null) await refreshConnectivity();
+      if (offlineModeActive) {
+        await listenOfflineCommand();
+        return;
+      }
+    }
+
     if (_settings.apiKey.trim().isEmpty) {
       _lastError = 'Please add your Gemini API Key in Settings first.';
       _sessionState = AgentSessionState.error;
@@ -1123,6 +1159,17 @@ class AgentController extends ChangeNotifier {
   void sendTextCommand(String text) {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
+    unawaited(_routeTextCommand(trimmed));
+  }
+
+  Future<void> _routeTextCommand(String trimmed) async {
+    if (_settings.offlineHinglishEnabled) {
+      if (_isOnline == null) await refreshConnectivity();
+      if (offlineModeActive) {
+        await runOfflineCommand(trimmed);
+        return;
+      }
+    }
 
     if (isSessionActive) {
       _transcripts.add(
@@ -1578,6 +1625,243 @@ class AgentController extends ChangeNotifier {
     }
     notifyListeners();
     return brief;
+  }
+
+  // ---- Offline Hinglish mode (Update 3) --------------------------------
+  //
+  // No internet (or Settings force-offline for demo): commands are parsed
+  // on-device by OfflineHinglishParser and executed through the same
+  // ToolExecutor as online, so confirm cards (calls), the banking-app
+  // gate and the blocked tier all still apply. Speech in/out uses the
+  // phone's built-in hi-IN recognizer/TTS via the device bridge.
+
+  Future<void> refreshConnectivity() async {
+    try {
+      final status = await _bridge.getConnectivityStatus();
+      final online = status['isOnline'] == true;
+      final airplane = status['airplaneMode'] == true;
+      if (_isOnline != online || _airplaneMode != airplane) {
+        _isOnline = online;
+        _airplaneMode = airplane;
+        notifyListeners();
+      } else {
+        _isOnline = online;
+        _airplaneMode = airplane;
+      }
+    } catch (_) {
+      // Keep the last known state; routing re-checks before acting.
+    }
+  }
+
+  Future<void> speakOffline(String text) async {
+    if (!_settings.offlineTtsEnabled || text.trim().isEmpty) return;
+    try {
+      await _bridge.speakOfflineText(text);
+    } catch (_) {}
+  }
+
+  Future<void> stopOfflineSpeaking() => _bridge.stopOfflineSpeaking();
+
+  Future<void> stopOfflineListening() async {
+    await _bridge.stopOfflineSpeechRecognition();
+    _offlineListening = false;
+    notifyListeners();
+  }
+
+  /// Listen for one Hinglish utterance on-device, then run it offline.
+  Future<void> listenOfflineCommand() async {
+    if (_offlineListening || _offlineRunning) return;
+    _offlineListening = true;
+    _statusMessage = 'Offline mode — boliye, sun rahi hoon...';
+    notifyListeners();
+    try {
+      final res = await _bridge.startOfflineSpeechRecognition();
+      _offlineListening = false;
+      notifyListeners();
+      if (res['ok'] != true) {
+        final message = res['error']?.toString() ??
+            'Sun nahi payi. Type karke command de do.';
+        _lastOfflineResponse = message;
+        _transcripts.add(
+          TranscriptEntry(
+            id: 't_${++_idCounter}',
+            speaker: TranscriptSpeaker.agent,
+            text: message,
+            timestamp: DateTime.now(),
+          ),
+        );
+        _statusMessage = 'Offline mode ready';
+        notifyListeners();
+        await speakOffline(message);
+        return;
+      }
+      // The recognizer returns alternatives; prefer the first one the
+      // parser actually understands.
+      final alternatives = ((res['alternatives'] as List?) ?? const [])
+          .map((e) => e.toString())
+          .where((e) => e.trim().isNotEmpty)
+          .toList();
+      final heard = res['text']?.toString() ?? '';
+      var chosen = heard;
+      for (final alt in alternatives) {
+        if (!OfflineHinglishParser.parse(alt).isUnknown) {
+          chosen = alt;
+          break;
+        }
+      }
+      if (chosen.trim().isEmpty) return;
+      await runOfflineCommand(chosen);
+    } catch (e) {
+      _offlineListening = false;
+      _lastError = e.toString();
+      notifyListeners();
+    }
+  }
+
+  /// Parse + execute one offline command. Returns the Hinglish response
+  /// (also shown in the transcript and spoken when TTS is on).
+  Future<String> runOfflineCommand(
+    String text, {
+    bool speak = true,
+  }) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return '';
+    _offlineRunning = true;
+    _lastOfflineCommand = trimmed;
+    _transcripts.add(
+      TranscriptEntry(
+        id: 't_${++_idCounter}',
+        speaker: TranscriptSpeaker.user,
+        text: trimmed,
+        timestamp: DateTime.now(),
+      ),
+    );
+    notifyListeners();
+
+    final command = OfflineHinglishParser.parse(trimmed);
+    String response;
+    try {
+      response = await _executeOfflineCommand(command);
+    } catch (e) {
+      response = 'Sorry, ye karne me dikkat aayi. Dobara try karo.';
+      _lastError = e.toString();
+    }
+
+    _lastOfflineResponse = response;
+    _offlineRunning = false;
+    _statusMessage = offlineModeActive
+        ? 'Offline mode ready'
+        : 'Ready';
+    _transcripts.add(
+      TranscriptEntry(
+        id: 't_${++_idCounter}',
+        speaker: TranscriptSpeaker.agent,
+        text: response,
+        timestamp: DateTime.now(),
+      ),
+    );
+    notifyListeners();
+    if (speak) await speakOffline(response);
+    return response;
+  }
+
+  Future<String> _executeOfflineCommand(OfflineCommand command) async {
+    switch (command.intent) {
+      case OfflineIntent.help:
+      case OfflineIntent.unknown:
+      case OfflineIntent.time:
+      case OfflineIntent.date:
+        return command.spokenHint ?? OfflineHinglishParser.fallbackText;
+      case OfflineIntent.morningBrief:
+        final brief = await loadMorningBrief();
+        return brief.spokenScript;
+      default:
+        break;
+    }
+
+    final toolName = command.toolName;
+    if (toolName == null) {
+      // Parsed intent with a missing slot (e.g. alarm without a time):
+      // ask in Hinglish instead of guessing.
+      return command.spokenHint ?? OfflineHinglishParser.fallbackText;
+    }
+
+    final action = ActionLogEntry(
+      id: 'act_${++_idCounter}',
+      toolName: '$toolName (offline)',
+      argsSummary: _summarizeArgs(command.toolArgs),
+      timestamp: DateTime.now(),
+    );
+    _actions.insert(0, action);
+    notifyListeners();
+
+    // Same dispatch as online: safety tiers, confirm card, biometric
+    // gate and injection guard all apply offline too.
+    final result = await _toolExecutor.execute(toolName, command.toolArgs);
+    action.status = _statusForResult(result);
+    action.resultSummary = _summarizeResult(result);
+    notifyListeners();
+
+    if (result['ok'] != true) {
+      if (result['safetyOutcome'] == 'denied') {
+        return 'Theek hai, nahi kiya. Kuch aur boliye.';
+      }
+      if (result['safetyOutcome'] == 'blocked' ||
+          result['blockedByBiometric'] == true) {
+        return 'Ye main safety ke liye nahi kar sakti — ye step aapko '
+            'khud karna hoga.';
+      }
+      final error = result['error']?.toString();
+      return error == null || error.isEmpty
+          ? 'Sorry, ye nahi ho paya. Dobara try karo.'
+          : 'Sorry, ye nahi ho paya: $error';
+    }
+
+    switch (command.intent) {
+      case OfflineIntent.torch:
+        return command.slots['enabled'] == true
+            ? 'Torch jala diya.'
+            : 'Torch band kar diya.';
+      case OfflineIntent.alarm:
+        final hour = command.slots['hour'] as int? ?? 7;
+        final minute = command.slots['minute'] as int? ?? 0;
+        return 'Alarm lag gaya — ${OfflineHinglishParser.clockLabel(hour, minute)} baje ka.';
+      case OfflineIntent.timer:
+        final seconds = command.slots['seconds'] as int? ?? 60;
+        final label = seconds >= 3600
+            ? '${(seconds / 3600).toStringAsFixed(seconds % 3600 == 0 ? 0 : 1)} ghante'
+            : seconds >= 60
+                ? '${seconds ~/ 60} minute'
+                : '$seconds second';
+        return '$label ka timer lag gaya.';
+      case OfflineIntent.openApp:
+        return '${command.slots['app']} khol diya.';
+      case OfflineIntent.call:
+        return '${command.slots['contact']} ko call laga rahi hoon.';
+      case OfflineIntent.reminder:
+        return 'Reminder lag gaya — ${command.slots['whenLabel']}: '
+            '${command.slots['title']}.';
+      case OfflineIntent.battery:
+        final pct = (result['batteryPercent'] as num?)?.toInt();
+        if (pct == null) return 'Battery status mil nahi paya.';
+        final charging = result['isCharging'] == true;
+        return 'Battery $pct percent hai${charging ? ', charge ho rahi hai' : ''}.';
+      case OfflineIntent.volume:
+        final percent = command.slots['percent'];
+        if (percent != null) return 'Volume $percent percent kar diya.';
+        return switch (command.slots['direction']) {
+          'down' => 'Volume kam kar diya.',
+          'mute' => 'Volume mute kar diya.',
+          'unmute' => 'Volume unmute kar diya.',
+          _ => 'Volume badha diya.',
+        };
+      case OfflineIntent.brightness:
+        return 'Brightness ${command.slots['percent']} percent kar di.';
+      case OfflineIntent.openSettings:
+        return command.spokenHint ?? 'Settings khol di.';
+      default:
+        return 'Ho gaya.';
+    }
   }
 
   Future<bool> clearNotificationHistory() async {
@@ -2060,6 +2344,9 @@ Do NOT save trivial greetings, one-off UI clicks, or already-known facts. If not
   @override
   void dispose() {
     _pendingConfirmation?.resolve(false);
+    _connectivityTimer?.cancel();
+    unawaited(_bridge.stopOfflineSpeechRecognition());
+    unawaited(_bridge.stopOfflineSpeaking());
     _cronPollTimer?.cancel();
     _stopFallbackTimer?.cancel();
     _screenStreamTimer?.cancel();

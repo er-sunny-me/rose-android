@@ -52,6 +52,9 @@ class MainActivity : FlutterActivity() {
     private lateinit var privilegedController: PrivilegedController
     private lateinit var audioEngine: LiveAudioEngine
     private lateinit var cameraStreamer: LiveCameraStreamer
+    private val offlineSpeech: OfflineSpeechController by lazy {
+        OfflineSpeechController(applicationContext)
+    }
 
     @Volatile
     private var audioSink: EventChannel.EventSink? = null
@@ -923,6 +926,27 @@ class MainActivity : FlutterActivity() {
             }
             "getDeviceStatus" -> result.success(deviceController.getDeviceStatus())
 
+            // Offline Hinglish mode (Update 3): connectivity, built-in
+            // hi-IN speech recognition (prefer-offline) and TTS.
+            "getConnectivityStatus" ->
+                result.success(offlineSpeech.connectivityStatus())
+            "getOfflineSpeechStatus" ->
+                result.success(offlineSpeech.speechStatus())
+            "startOfflineSpeechRecognition" ->
+                offlineSpeech.startListening(result)
+            "stopOfflineSpeechRecognition" -> {
+                offlineSpeech.stopListening()
+                result.success(mapOf("ok" to true))
+            }
+            "speakOfflineText" -> {
+                val text = call.argument<String>("text") ?: ""
+                result.success(offlineSpeech.speak(text))
+            }
+            "stopOfflineSpeaking" -> {
+                offlineSpeech.stopSpeaking()
+                result.success(mapOf("ok" to true))
+            }
+
             // Notifications
             "getNotifications" -> {
                 val ns = AgentNotificationService.instance
@@ -1358,6 +1382,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        try {
+            offlineSpeech.shutdown()
+        } catch (_: Throwable) {
+        }
         cameraStreamer.stop()
         audioEngine.stop()
         AgentAccessibilityService.onStatusChanged = null

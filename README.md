@@ -61,6 +61,22 @@ Overnight phone par 40 notifications, aur subah Rose sirf kaam ki baat batati ha
 
 ---
 
+## Offline Hinglish Mode (Update 3)
+
+Internet band, phir bhi Rose chal rahi hai. Airplane mode on karo, Rose kholo, Hinglish me bolo — koi API call nahi, sab on-device.
+
+- **Auto offline routing**: internet na ho (airplane mode samet) to voice orb aur text commands apne aap offline Hinglish parser par chale jate hain; internet wapas aate hi Gemini Live normal. Settings me **Force offline (demo)** bhi hai taaki bina airplane mode ke record kar sako. Home par Offline Hinglish card + OFFLINE badge dikhta hai.
+- **Commands** (`lib/services/offline_hinglish.dart`, pure Dart parser, Roman + Devanagari dono): *"torch jalao / band karo"*, *"subah 7 baje ka alarm lagao"* (Hindi number words bhi — *"saadhe saat baje"*), *"5 minute ka timer"*, *"WhatsApp kholo"*, *"battery kitni hai"*, *"time kya hua hai"*, *"aaj kaun sa din hai"*, *"volume badhao / mute karo"*, *"brightness kam karo"*, *"kal 10 baje yaad dilana meeting hai"*, *"morning brief sunao"*, *"Rahul ko call karo"*, *"kya kya kar sakti ho"* (help). Samajh na aaye to Hinglish me examples ke saath fallback.
+- **Speech in/out**: phone ka built-in recognizer hi-IN, prefer-offline (API 31+ par on-device recognizer pehle), jawab Android TTS Hindi voice me. **Koi model APK me bundled nahi hai** — voice ke liye phone par Hindi offline voice pack chahiye (Google voice typing settings se download hota hai; API 33+ par Rose missing pack detect karke download trigger karti hai aur saaf Hinglish me batati hai). Pack na ho to bhi **type karke saare offline commands chalte hain**.
+- **Safety same hai offline bhi**: commands wahi ToolExecutor/safety tiers se guzarte hain — call se pehle confirm card, banking/UPI app par biometric gate, blocked steps mana. Wi-Fi/Bluetooth Android apps ko chupke se toggle nahi karne deta, isliye Rose settings page kholti hai aur batati bhi hai.
+- **Settings**: Offline Hinglish on/off, Force offline (demo), jawab bolna (TTS) on/off. Version 1.2.0.
+
+**Demo it:** airplane mode ON karo → Rose kholo → Offline Hinglish card (OFFLINE badge) → mic dabakar *"torch jalao"*, phir *"subah saat baje ka alarm lagao"*, *"battery kitni hai"*, *"morning brief sunao"*. Har jawab Rose bolkar degi. Phir *"Rahul ko call karo"* bolkar dikhao ki offline bhi confirm card aata hai — Deny dabao, call nahi lagegi.
+
+**Next step (planned):** jin phones par Hindi voice pack nahi hai unke liye optional downloadable on-device Hindi model pack (sherpa-onnx IndicConformer int8, ~150–200 MB on-demand download, APK me kabhi bundled nahi) — parser aur bridge pehle se uske liye ready hain.
+
+---
+
 ## Project Structure
 
 ```text
@@ -68,7 +84,8 @@ lib/
   main.dart                 # App shell & 4-tab navigation (Voice, Memory, Permissions, Settings)
   models/agent_models.dart  # Settings, permissions, transcripts, action logs
   services/                 # Gemini Live, Inception, Research, Vision/PC bridge, ToolExecutor,
-                            #   action_safety, injection_guard, morning_brief (triage + brief)
+                            #   action_safety, injection_guard, morning_brief (triage + brief),
+                            #   offline_hinglish (offline Hinglish parser)
   state/agent_controller.dart
   ui/                       # Screens & VoiceOrb widget
 android/
@@ -79,6 +96,7 @@ android/
     AgentAccessibilityService.kt
     AgentNotificationService.kt
     NotificationHistoryStore.kt  # Capped 24h Morning Brief history (OTP-masked)
+    OfflineSpeechController.kt   # Built-in hi-IN recognizer (prefer-offline) + TTS + connectivity
     HeyRoseWakeWordEngine.kt
     LiveAudioEngine.kt
     LiveCameraStreamer.kt
@@ -94,6 +112,7 @@ test/
   action_safety_test.dart
   injection_guard_test.dart
   morning_brief_test.dart
+  offline_hinglish_test.dart
 ```
 
 ---

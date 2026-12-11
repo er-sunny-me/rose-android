@@ -3,6 +3,7 @@ import '../../models/agent_models.dart';
 import '../../state/agent_controller.dart';
 import '../widgets/voice_orb.dart';
 import 'morning_brief_screen.dart';
+import 'offline_hinglish_screen.dart';
 
 class AgentHomeScreen extends StatefulWidget {
   final AgentController controller;
@@ -430,6 +431,89 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
 
                   const SizedBox(height: 10),
 
+                  // Offline Hinglish card (Update 3)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Material(
+                      color: const Color(0xFF131A2B),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: c.offlineModeActive
+                              ? const Color(0xFFF59E0B)
+                              : const Color(0xFF283548),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: Icon(
+                          c.offlineModeActive
+                              ? Icons.airplanemode_active_rounded
+                              : Icons.offline_bolt_rounded,
+                          color: c.offlineModeActive
+                              ? const Color(0xFFFBBF24)
+                              : const Color(0xFF38BDF8),
+                        ),
+                        title: Row(
+                          children: [
+                            const Text(
+                              'Offline Hinglish Mode',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (c.offlineModeActive) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF59E0B),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Text(
+                                  'OFFLINE',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF1C1005),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        subtitle: Text(
+                          c.offlineListening
+                              ? 'Sun rahi hoon... Hinglish me boliye'
+                              : c.offlineModeActive
+                                  ? 'Internet band hai — "torch jalao", '
+                                      '"alarm lagao" on-device chalega'
+                                  : 'Internet band hote hi apne aap on: '
+                                      'torch, alarm, app, brief — bina net',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Color(0xFF64748B),
+                        ),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  OfflineHinglishScreen(controller: c),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 10),
+
                   // Feed Toggle (Transcript vs Actions)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -489,9 +573,11 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => _sendPrompt(),
                     decoration: InputDecoration(
-                      hintText: c.isSessionActive
-                          ? 'Type command (Gemini Voice)...'
-                          : 'Type task via ${c.settings.inceptionModelId} (No Voice)...',
+                      hintText: c.offlineModeActive
+                          ? 'Offline Hinglish: "torch jalao"'
+                          : c.isSessionActive
+                              ? 'Type command (Gemini Voice)...'
+                              : 'Type task via ${c.settings.inceptionModelId} (No Voice)...',
                       isDense: true,
                       filled: true,
                       fillColor: const Color(0xFF131A2B),

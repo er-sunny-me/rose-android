@@ -638,6 +638,107 @@ class DeviceBridge {
     }
   }
 
+  // Offline Hinglish mode (Update 3). All degrade gracefully on builds
+  // or phones where the native side is unavailable.
+
+  Future<Map<String, dynamic>> getConnectivityStatus() async {
+    try {
+      final res = await _control.invokeMapMethod<String, dynamic>(
+        'getConnectivityStatus',
+      );
+      return res ?? {'ok': false, 'isOnline': false};
+    } on MissingPluginException {
+      return {'ok': false, 'isOnline': false};
+    } on PlatformException {
+      return {'ok': false, 'isOnline': false};
+    }
+  }
+
+  Future<Map<String, dynamic>> getOfflineSpeechStatus() async {
+    try {
+      final res = await _control.invokeMapMethod<String, dynamic>(
+        'getOfflineSpeechStatus',
+      );
+      return res ?? {'ok': false};
+    } on MissingPluginException {
+      return {'ok': false};
+    } on PlatformException {
+      return {'ok': false};
+    }
+  }
+
+  /// One utterance via the phone's built-in recognizer (hi-IN,
+  /// prefer-offline). Resolves with {ok, text, alternatives,
+  /// recognizerMode} or {ok:false, errorCode, error} in Hinglish.
+  Future<Map<String, dynamic>> startOfflineSpeechRecognition() async {
+    try {
+      final res = await _control
+          .invokeMapMethod<String, dynamic>('startOfflineSpeechRecognition')
+          .timeout(const Duration(seconds: 25));
+      return res ??
+          {
+            'ok': false,
+            'errorCode': 'recognizer_error',
+            'error': 'Sunna start nahi hua. Type karke command de do.',
+          };
+    } on MissingPluginException {
+      return {
+        'ok': false,
+        'errorCode': 'recognizer_unavailable',
+        'error': 'Is build me offline voice available nahi hai. '
+            'Type karke command de do.',
+      };
+    } on PlatformException catch (e) {
+      return {
+        'ok': false,
+        'errorCode': 'recognizer_error',
+        'error': e.message ?? 'Sunne me dikkat aayi. Type karke try karo.',
+      };
+    } on TimeoutException {
+      await stopOfflineSpeechRecognition();
+      return {
+        'ok': false,
+        'errorCode': 'speech_timeout',
+        'error': 'Kuch suna nahi. Dobara bolo ya type kar do.',
+      };
+    }
+  }
+
+  Future<void> stopOfflineSpeechRecognition() async {
+    try {
+      await _control.invokeMethod('stopOfflineSpeechRecognition');
+    } on MissingPluginException {
+      // Nothing to stop on older native builds.
+    } on PlatformException {
+      // Best effort.
+    }
+  }
+
+  /// Speak [text] with Android TTS (hi-IN, fallback en-IN/default).
+  Future<Map<String, dynamic>> speakOfflineText(String text) async {
+    try {
+      final res = await _control.invokeMapMethod<String, dynamic>(
+        'speakOfflineText',
+        {'text': text},
+      );
+      return res ?? {'ok': false};
+    } on MissingPluginException {
+      return {'ok': false};
+    } on PlatformException {
+      return {'ok': false};
+    }
+  }
+
+  Future<void> stopOfflineSpeaking() async {
+    try {
+      await _control.invokeMethod('stopOfflineSpeaking');
+    } on MissingPluginException {
+      // Nothing to stop on older native builds.
+    } on PlatformException {
+      // Best effort.
+    }
+  }
+
   // SQLite Vector Memory & Cron Jobs
   Future<Map<String, dynamic>> saveMemory({
     required String content,
