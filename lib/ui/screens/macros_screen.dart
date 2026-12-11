@@ -40,8 +40,9 @@ class _MacrosScreenState extends State<MacrosScreen> {
         ),
       ),
     );
-    if (saved == true)
+    if (saved == true) {
       _snack('Macro save ho gaya — naam bolo, Rose chala degi.');
+    }
   }
 
   Future<void> _toggleRecording() async {
