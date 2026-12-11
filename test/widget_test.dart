@@ -210,11 +210,19 @@ void main() {
 
   test('ToolExecutor enforces biometric gate on UPI/banking targets', () async {
     final fake = FakeDeviceBridge()..allowBiometric = false;
+    final confirmations = <String>[];
     final executor = ToolExecutor(
       bridge: fake,
       shouldSendScreenshots: () => false,
       sendVideoFrame: (_) async {},
       shouldEnforceBiometricUpi: () => true,
+      // Opening a banking/UPI app is confirm-tier under the safety
+      // tiers; approve the confirm card so the biometric gate (the
+      // subject of this test) is what decides the outcome.
+      onConfirmAction: (decision) async {
+        confirmations.add(decision.toolName);
+        return true;
+      },
     );
     final blocked = await executor.execute('open_app', {'app': 'GPay'});
     expect(blocked['ok'], false);
@@ -223,6 +231,7 @@ void main() {
     fake.allowBiometric = true;
     final allowed = await executor.execute('open_app', {'app': 'GPay'});
     expect(allowed['ok'], true);
+    expect(confirmations, ['open_app', 'open_app']);
   });
 
   test('ToolExecutor routes tools, delegates, and auto-recovers popups', () async {
@@ -230,10 +239,17 @@ void main() {
     final frames = <String>[];
     final delegated = <String>[];
     final recovered = <String>[];
+    final confirmations = <String>[];
     final executor = ToolExecutor(
       bridge: fake,
       shouldSendScreenshots: () => true,
       sendVideoFrame: (b64) async => frames.add(b64),
+      // Tapping "Send" is confirm-tier under the safety tiers; approve
+      // the confirm card so routing/popup recovery can proceed.
+      onConfirmAction: (decision) async {
+        confirmations.add(decision.toolName);
+        return true;
+      },
       onDelegateBackground: (instr, announce) async {
         delegated.add('$instr:$announce');
         return {'ok': true, 'delegated': true};
@@ -252,6 +268,7 @@ void main() {
     expect(tapRes['ok'], true);
     expect(tapRes['popupRecovered'], true);
     expect(recovered.length, 1);
+    expect(confirmations, ['tap_element']);
 
     final delRes = await executor.execute(
       'delegate_background_task',
