@@ -43,3 +43,13 @@ jobs:
           name: rose-android-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 30
+
+      - name: Build Release APKs (split per ABI)
+        run: flutter build apk --release --split-per-abi
+
+      - name: Upload Release APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: rose-android-release-apks
+          path: build/app/outputs/flutter-apk/app-*-release.apk
+          retention-days: 30
