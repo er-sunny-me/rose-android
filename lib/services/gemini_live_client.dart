@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/agent_models.dart';
 import 'agent_tools.dart';
+import 'skills.dart';
 
 typedef ToolCallHandler = Future<Map<String, dynamic>> Function(
   String name,
@@ -96,6 +97,7 @@ class GeminiLiveClient {
     _reconnectTimer = null;
     await _closeSocketOnly();
     _setupCompleted = false;
+    await SkillsRegistry.instance.ensureLoaded();
 
     final key = settings.apiKey.trim();
     if (key.isEmpty) {
@@ -253,8 +255,9 @@ Capabilities & Tools:
 - Deep Web Research: Call `web_search` (Tavily / Google Search Grounding / DuckDuckGo+Wikipedia free fallback) and `fetch_webpage` to read full articles/docs accurately, or delegate heavy multi-step research/workflows via `delegate_background_task`.
 - Background Task Delegation & Popup Recovery: For complex multi-step UI automation inside apps where you don't need to pause voice conversation, you can call `delegate_background_task` (if Mercury background runner is configured) and continue talking seamlessly; or call `recover_screen_popup` if an unexpected permission/ad popup blocks the UI.
 - Long-Term Memory & Cron: Proactively save facts/preferences with `save_memory` / `set_user_profile`, recall with `search_memory`, and schedule reminders or automated future tasks with `create_reminder_or_cron` (always set `autoExecute: true` for future actions).
+- Coding (Xyz.IDE): Phone par coding Xyz.IDE (Mobile Code) ke Ubuntu me hoti hai. Coding ka kaam aaye to pehle `manage_skills(action="activate", name="coding")` chalao aur skill ke rules follow karo: `xyz_run_command` (git/ls/cat/test), `xyz_coding_job` (Claude Code/agy/Codex/OpenCode/Kilo headless job, async — `xyz_job_status` se check karke diff batao), `xyz_open_terminal` (user ko dikhana ho to). Commit sirf user ki haan par, push kabhi khud nahi.
 - Self-Dismissal ("Bye / Khud ko band karo"): When the user says bye, goodbye, band ho jao, khud ko band kar lo, sunna band karo, or stop listening to dismiss YOU, speak a brief 1-sentence goodbye and call `stop_voice_session()` immediately. (Do NOT call `stop_voice_session` for turning off Wi-Fi/Bluetooth/torch or closing other apps.)
-- $safetyRule$memSection
+- $safetyRule$memSection${SkillsRegistry.instance.promptSection()}
 ''';
   }
 
