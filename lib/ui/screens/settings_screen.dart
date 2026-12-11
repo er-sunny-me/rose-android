@@ -175,6 +175,132 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+
+  Widget _buildMorningBriefSection(AgentController c, AgentSettings s) {
+    final timeParts = s.morningBriefTime.split(':');
+    final briefTime = TimeOfDay(
+      hour: int.tryParse(timeParts.first) ?? 8,
+      minute: timeParts.length > 1 ? int.tryParse(timeParts[1]) ?? 0 : 0,
+    );
+    return Material(
+      color: const Color(0xFF131A2B),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Color(0xFF283548)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          const ListTile(
+            leading: Icon(Icons.wb_sunny_rounded, color: Color(0xFFFBBF24)),
+            title: Text('Morning Brief'),
+            subtitle: Text(
+              'Subah notifications ka triage karke 30-second Hinglish '
+              'brief: important pehle, creator alerts alag, promo side me. '
+              'OTP/banking details hamesha masked.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ),
+          SwitchListTile(
+            title: const Text('Morning Brief ON'),
+            subtitle: const Text(
+              'Roz set time par brief ready hoga',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: s.morningBriefEnabled,
+            onChanged: (v) =>
+                c.updateSettings(s.copyWith(morningBriefEnabled: v)),
+          ),
+          const Divider(height: 1, color: Color(0xFF233044)),
+          ListTile(
+            leading: const Icon(Icons.alarm_rounded,
+                color: Color(0xFF38BDF8)),
+            title: const Text('Brief time'),
+            subtitle: Text(
+              briefTime.format(context),
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded,
+                color: Color(0xFF64748B)),
+            onTap: s.morningBriefEnabled
+                ? () async {
+                    final picked = await showTimePicker(
+                      context: context,
+                      initialTime: briefTime,
+                    );
+                    if (picked == null) return;
+                    final hh = picked.hour.toString().padLeft(2, '0');
+                    final mm = picked.minute.toString().padLeft(2, '0');
+                    await c.updateSettings(
+                      s.copyWith(morningBriefTime: '$hh:$mm'),
+                    );
+                  }
+                : null,
+          ),
+          const Divider(height: 1, color: Color(0xFF233044)),
+          SwitchListTile(
+            title: const Text('Creator Mode'),
+            subtitle: const Text(
+              'YouTube, Fiverr, Gmail, WhatsApp/Instagram alerts ko '
+              'creator alerts me upar rakho',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: s.morningBriefCreatorMode,
+            onChanged: (v) =>
+                c.updateSettings(s.copyWith(morningBriefCreatorMode: v)),
+          ),
+          const Divider(height: 1, color: Color(0xFF233044)),
+          SwitchListTile(
+            title: const Text('Promo notifications dikhao'),
+            subtitle: const Text(
+              'OFF = sale/offer wale brief se bahar, sirf count dikhega',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: s.morningBriefIncludePromo,
+            onChanged: (v) =>
+                c.updateSettings(s.copyWith(morningBriefIncludePromo: v)),
+          ),
+          const Divider(height: 1, color: Color(0xFF233044)),
+          SwitchListTile(
+            title: const Text('Notification history (24 ghante)'),
+            subtitle: const Text(
+              'Brief ke liye notifications phone par hi capped history '
+              'me rakho. 24 ghante me auto-delete, OTP masked. '
+              'OFF karte hi history clear ho jayegi.',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: s.notificationHistoryEnabled,
+            onChanged: (v) =>
+                c.updateSettings(s.copyWith(notificationHistoryEnabled: v)),
+          ),
+          const Divider(height: 1, color: Color(0xFF233044)),
+          ListTile(
+            leading: const Icon(Icons.delete_sweep_outlined,
+                color: Color(0xFF94A3B8)),
+            title: const Text('Notification history clear karo'),
+            subtitle: const Text(
+              'Saved brief history abhi delete kar do',
+              style: TextStyle(fontSize: 12),
+            ),
+            onTap: () async {
+              final ok = await c.clearNotificationHistory();
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    ok
+                        ? 'Notification history clear ho gayi'
+                        : 'History clear nahi hui — dobara try karo',
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -595,6 +721,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
+
+          const SizedBox(height: 14),
+
+          _buildMorningBriefSection(c, s),
 
           const SizedBox(height: 14),
 

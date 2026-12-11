@@ -222,6 +222,8 @@ class ActionSafety {
     'set_alarm',
     'set_timer',
     'get_notifications',
+    'get_morning_brief',
+    'triage_notifications',
     'get_device_status',
     'wake_screen',
     'wait_seconds',

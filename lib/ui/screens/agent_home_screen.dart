@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/agent_models.dart';
 import '../../state/agent_controller.dart';
 import '../widgets/voice_orb.dart';
+import 'morning_brief_screen.dart';
 
 class AgentHomeScreen extends StatefulWidget {
   final AgentController controller;
@@ -365,6 +366,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                       scrollDirection: Axis.horizontal,
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       children: [
+                        _quickChip('Morning brief sunao'),
                         _quickChip('Screen dekho'),
                         _quickChip('WhatsApp kholo'),
                         _quickChip('Notifications padho'),
@@ -375,6 +377,58 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                   ),
 
                   const SizedBox(height: 6),
+
+                  // Morning Brief card (Update 2)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Material(
+                      color: const Color(0xFF131A2B),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: const BorderSide(color: Color(0xFF283548)),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.wb_sunny_rounded,
+                          color: Color(0xFFFBBF24),
+                        ),
+                        title: const Text(
+                          'Morning Brief',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: Text(
+                          c.morningBrief == null
+                              ? '40 notifications, 30 second me — '
+                                  'important pehle, promo side me'
+                              : '${c.morningBrief!.triage.totalSeen} '
+                                  'notifications • '
+                                  '${c.morningBrief!.triage.important.length} '
+                                  'important • '
+                                  '${c.morningBrief!.triage.creatorAlerts.length} '
+                                  'creator alerts',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Color(0xFF64748B),
+                        ),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  MorningBriefScreen(controller: c),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 10),
 
                   // Feed Toggle (Transcript vs Actions)
                   Padding(
