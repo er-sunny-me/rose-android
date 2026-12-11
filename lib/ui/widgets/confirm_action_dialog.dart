@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/action_safety.dart';
+import '../glass.dart';
 
 /// Confirm card shown before a confirm-tier action runs. It states exactly
 /// what Rose is about to do and why approval is needed. Resolves true only
@@ -25,15 +26,19 @@ class ConfirmActionDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: const Color(0xFF131A2B),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      backgroundColor: const Color(0xFF161E3D),
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(26),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+      ),
       title: const Row(
         children: [
-          Icon(Icons.shield_rounded, color: Color(0xFFF59E0B), size: 22),
+          Icon(Icons.shield_rounded, color: RoseColors.amber, size: 22),
           SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Rose ko permission chahiye',
+              'Rose needs your permission',
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             ),
           ),
@@ -63,8 +68,8 @@ class ConfirmActionDialog extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           const Text(
-            'Tap karo ya bolkar "haan" / "nahi" kaho. '
-            '60 second me jawab nahi diya to Rose khud mana kar degi.',
+            'Tap, or say "yes" / "no" out loud. '
+            'If you do not respond within 60 seconds, Rose will deny it automatically.',
             style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
           ),
         ],

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../state/agent_controller.dart';
 
 class PermissionsScreen extends StatelessWidget {
@@ -31,7 +32,7 @@ class PermissionsScreen extends StatelessWidget {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'Rose ko poora mobile control karne ke liye ye permissions chahiye.',
+                        'Rose needs these permissions to fully control your phone.',
                         style: TextStyle(
                           fontSize: 13,
                           color: Color(0xFF94A3B8),
@@ -80,8 +81,8 @@ class PermissionsScreen extends StatelessWidget {
                           controller.adbAuthorized
                               ? 'Local ADB Deep Access: ACTIVE'
                               : (controller.adbPortOpen
-                                  ? 'Local ADB Port 5555 Open (Authorize Needed)'
-                                  : 'Local ADB Deep Access (127.0.0.1:5555)'),
+                                    ? 'Local ADB Port 5555 Open (Authorize Needed)'
+                                    : 'Local ADB Deep Access (127.0.0.1:5555)'),
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 14,
@@ -96,10 +97,10 @@ class PermissionsScreen extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     controller.adbAuthorized
-                        ? 'Wi-Fi, Mobile Data, Bluetooth, Dark Mode, Force-Stop & Hardware Input active bina Root/Shizuku ke!'
+                        ? 'Wi-Fi, Mobile Data, Bluetooth, Dark Mode, Force-Stop & Hardware Input are active — no Root/Shizuku needed!'
                         : (controller.adbPortOpen
-                            ? 'Port 5555 ON hai! Neeche "Connect & Authorize" dabakar phone ke "Allow USB debugging?" popup mein Always allow OK karein.${controller.adbStatusNote != null ? "\nStatus: ${controller.adbStatusNote}" : ""}'
-                            : 'PC se USB wire lagakar "enable_adb_deep_access.bat" chalayein, phir yahan Connect dabake "Always allow" accept karein.'),
+                              ? 'Port 5555 is ON! Tap "Connect & Authorize" below, then choose Always allow in the phone "Allow USB debugging?" popup.${controller.adbStatusNote != null ? "\nStatus: ${controller.adbStatusNote}" : ""}'
+                              : 'Connect a USB cable from your PC, run "enable_adb_deep_access.bat", then tap Connect here and accept "Always allow".'),
                     style: TextStyle(
                       fontSize: 12,
                       color: controller.adbAuthorized
@@ -149,14 +150,16 @@ class PermissionsScreen extends StatelessWidget {
                         const SizedBox(width: 8),
                         OutlinedButton(
                           onPressed: () async {
-                            final res =
-                                await controller.grantSelfDeepPermissions();
+                            final res = await controller
+                                .grantSelfDeepPermissions();
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text(res['ok'] == true
-                                      ? 'Deep permissions granted!'
-                                      : 'Grant error: ${res['error']}'),
+                                  content: Text(
+                                    res['ok'] == true
+                                        ? 'Deep permissions granted!'
+                                        : 'Grant error: ${res['error']}',
+                                  ),
                                 ),
                               );
                             }
@@ -173,7 +176,9 @@ class PermissionsScreen extends StatelessWidget {
             FilledButton.icon(
               onPressed: controller.requestRuntimePermissions,
               icon: const Icon(Icons.verified_user_rounded),
-              label: const Text('Grant Mic, Contacts, Call & Notification Popups'),
+              label: const Text(
+                'Grant Mic, Contacts, Call & Notification Popups',
+              ),
             ),
             const SizedBox(height: 16),
             const Text(
@@ -188,7 +193,7 @@ class PermissionsScreen extends StatelessWidget {
             const SizedBox(height: 8),
             _permTile(
               title: 'Microphone',
-              subtitle: 'Real-time voice-to-voice conversation ke liye.',
+              subtitle: 'For real-time voice-to-voice conversation.',
               granted: p.microphone,
               icon: Icons.mic_rounded,
               actionLabel: 'Grant',
@@ -196,8 +201,7 @@ class PermissionsScreen extends StatelessWidget {
             ),
             _permTile(
               title: 'Camera (Live Vision)',
-              subtitle:
-                  'Live camera stream se cheezein, documents aur QR dekhne ke liye.',
+              subtitle: 'To see objects, documents and QR codes via the live camera stream.',
               granted: p.camera,
               icon: Icons.videocam_rounded,
               actionLabel: 'Grant',
@@ -205,17 +209,16 @@ class PermissionsScreen extends StatelessWidget {
             ),
             _permTile(
               title: 'Accessibility Service (Screen & Touch)',
-              subtitle:
-                  'Screen dekhne, tap, swipe, scroll aur type karne ke liye required.',
+              subtitle: 'Required to see the screen and to tap, swipe, scroll and type.',
               granted: p.accessibility,
               icon: Icons.accessibility_new_rounded,
               actionLabel: 'Open Settings',
-              onAction: () => controller.openPermissionSettings('accessibility'),
+              onAction: () =>
+                  controller.openPermissionSettings('accessibility'),
             ),
             _permTile(
               title: 'Power Button Hold (Default Assistant)',
-              subtitle:
-                  'Power button 1s hold (ya earbuds/corner swipe) se Rose auto-wake & voice start karne ke liye.',
+              subtitle: 'To auto-wake Rose and start voice by holding the power button for 1s (or via earbuds/corner swipe).',
               granted: p.defaultAssistant,
               icon: Icons.power_settings_new_rounded,
               actionLabel: 'Set Default',
@@ -223,8 +226,7 @@ class PermissionsScreen extends StatelessWidget {
             ),
             _permTile(
               title: 'Exact Alarms & Reminders',
-              subtitle:
-                  'Scheduled 1m/2m reminders aur cron jobs exact time par chalane ke liye.',
+              subtitle: 'To run scheduled 1m/2m reminders and cron jobs at the exact time.',
               granted: p.exactAlarm,
               icon: Icons.alarm_on_rounded,
               actionLabel: 'Allow',
@@ -232,8 +234,7 @@ class PermissionsScreen extends StatelessWidget {
             ),
             _permTile(
               title: 'Write Secure Settings (ADB Grant)',
-              subtitle:
-                  'Location, Accessibility, aur system toggles direct manage karne ke liye.',
+              subtitle: 'To directly manage Location, Accessibility and system toggles.',
               granted: p.writeSecureSettings,
               icon: Icons.security_rounded,
               actionLabel: 'Grant via ADB',
@@ -252,8 +253,7 @@ class PermissionsScreen extends StatelessWidget {
             const SizedBox(height: 8),
             _permTile(
               title: 'Battery Unrestricted (No Background Kill)',
-              subtitle:
-                  'Vivo/Android background mein Rose ko kill na kare iske liye Battery Unrestricted allow karein.',
+              subtitle: 'Allow Battery Unrestricted so Vivo/Android does not kill Rose in the background.',
               granted: p.batteryUnrestricted,
               icon: Icons.battery_saver_rounded,
               actionLabel: 'Unrestrict',
@@ -262,8 +262,7 @@ class PermissionsScreen extends StatelessWidget {
             ),
             _permTile(
               title: 'Autostart & High Background Power (Vivo)',
-              subtitle:
-                  'Screen off ke baad bhi wake word & mic chalu rakhne ke liye High Background Power Allow ON karein.',
+              subtitle: 'Turn High Background Power Allow ON to keep the wake word & mic running even after the screen turns off.',
               granted: p.batteryUnrestricted,
               icon: Icons.bolt_rounded,
               actionLabel: 'Allow ON',
@@ -271,8 +270,7 @@ class PermissionsScreen extends StatelessWidget {
             ),
             _permTile(
               title: 'Display Over Other Apps',
-              subtitle:
-                  'Doosre apps use karte waqt floating Agent HUD + Stop button dikhane ke liye.',
+              subtitle: 'To show the floating Agent HUD + Stop button while you use other apps.',
               granted: p.overlay,
               icon: Icons.picture_in_picture_alt_rounded,
               actionLabel: 'Allow',
@@ -281,7 +279,7 @@ class PermissionsScreen extends StatelessWidget {
             _permTile(
               title: 'Notification Access',
               subtitle:
-                  'Incoming messages/notifications padhne aur voice se reply karne ke liye.',
+                  'To read incoming messages/notifications and reply by voice.',
               granted: p.notificationListener,
               icon: Icons.notifications_active_rounded,
               actionLabel: 'Allow',
@@ -290,7 +288,7 @@ class PermissionsScreen extends StatelessWidget {
             ),
             _permTile(
               title: 'Contacts & Phone Calls',
-              subtitle: 'Naam bolkar call ya WhatsApp/SMS karne ke liye.',
+              subtitle: 'To call or send WhatsApp/SMS by saying a name.',
               granted: p.contacts && p.callPhone,
               icon: Icons.call_rounded,
               actionLabel: 'Grant',
@@ -298,7 +296,7 @@ class PermissionsScreen extends StatelessWidget {
             ),
             _permTile(
               title: 'Modify System Settings',
-              subtitle: 'Screen brightness control karne ke liye.',
+              subtitle: 'To control screen brightness.',
               granted: p.writeSettings,
               icon: Icons.brightness_6_rounded,
               actionLabel: 'Allow',
@@ -307,7 +305,7 @@ class PermissionsScreen extends StatelessWidget {
             ),
             _permTile(
               title: 'Do Not Disturb Access',
-              subtitle: 'Phone ko Silent / Vibrate / Normal karne ke liye.',
+              subtitle: 'To set the phone to Silent / Vibrate / Normal.',
               granted: p.dndPolicy,
               icon: Icons.do_not_disturb_on_rounded,
               actionLabel: 'Allow',
@@ -344,10 +342,9 @@ class PermissionsScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: (granted
-                      ? const Color(0xFF10B981)
-                      : const Color(0xFF64748B))
-                  .withValues(alpha: 0.16),
+              color:
+                  (granted ? const Color(0xFF10B981) : const Color(0xFF64748B))
+                      .withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(

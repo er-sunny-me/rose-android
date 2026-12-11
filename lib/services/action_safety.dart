@@ -39,13 +39,13 @@ enum SafetyMode {
 
   String get description => switch (this) {
     SafetyMode.safe =>
-      'Har sensitive action se pehle confirm card. Sabse safe.',
+      'Confirm card before every sensitive action. Safest.',
     SafetyMode.balanced =>
-      'Neeche wale toggles ke hisaab se confirm card. ADB/PC, camera '
-          'aur banking app hamesha poochte hain.',
+      'Confirm cards follow the toggles below. ADB/PC, camera and '
+          'banking apps always ask.',
     SafetyMode.fullAccess =>
-      'Koi confirm card nahi, Rose seedha kaam karegi. Payment/OTP '
-          'block, biometric gate aur injection guard phir bhi ON rahenge.',
+      'No confirm cards, Rose acts directly. Payment/OTP blocking, '
+          'the biometric gate and injection guard stay ON.',
   };
 
   static SafetyMode fromName(String? name) => SafetyMode.values.firstWhere(

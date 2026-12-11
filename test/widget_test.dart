@@ -305,22 +305,61 @@ void main() {
   testWidgets('RoseAgentApp renders tabs cleanly', (WidgetTester tester) async {
     await tester.pumpWidget(const RoseAgentApp());
     await tester.pump();
-    expect(find.text('Rose Live Agent'), findsOneWidget);
-    expect(find.text('Voice Agent'), findsOneWidget);
-    expect(find.text('Memory'), findsOneWidget);
-    expect(find.text('Permissions'), findsOneWidget);
-    expect(find.text('Settings'), findsAtLeastNWidgets(1));
+    // Final home: text + voice only, no bottom nav / cards.
+    expect(find.text('Rose'), findsOneWidget);
+    expect(find.text("Hello, I'm Rose"), findsOneWidget);
+    expect(find.text('Voice Agent'), findsNothing);
+    expect(find.text('Morning Brief'), findsNothing);
+
+    // Gear opens Settings; glass bottom nav appears on other tabs.
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pump();
+    expect(find.text('Gemini Live Configuration'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.psychology_rounded));
     await tester.pump();
     expect(find.text('Memory & Cron Engine'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.tune_rounded));
-    await tester.pump();
-    expect(find.text('Gemini Live Configuration'), findsOneWidget);
-
     await tester.tap(find.byIcon(Icons.shield_outlined));
     await tester.pump();
     expect(find.text('Device Control Setup'), findsOneWidget);
+  });
+
+  testWidgets('Home has no overflow on a small screen with large fonts',
+      (WidgetTester tester) async {
+    // Regression test for the yellow "BOTTOM OVERFLOWED" stripes: the home
+    // cards used to sit in a fixed Column. Everything between the header
+    // pill and composer must scroll instead.
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpWidget(const RoseAgentApp());
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Rose'), findsOneWidget);
+
+    expect(find.text("Hello, I'm Rose"), findsOneWidget);
+
+    // "+" sheet holds every feature; scroll it to the bottom.
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Morning Brief'), findsOneWidget);
+    for (var i = 0;
+        i < 12 && find.text('Credential Locker').evaluate().isEmpty;
+        i++) {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -350));
+      await tester.pump();
+    }
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Credential Locker'), findsOneWidget);
+
+    // Composer stays pinned at the bottom of home.
+    expect(find.byType(TextField), findsOneWidget);
   });
 }

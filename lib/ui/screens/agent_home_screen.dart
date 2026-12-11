@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/agent_models.dart';
 import '../../state/agent_controller.dart';
+import '../glass.dart';
 import '../widgets/voice_orb.dart';
 import 'credential_locker_screen.dart';
 import 'handoff_screen.dart';
@@ -12,16 +13,26 @@ import 'morning_brief_screen.dart';
 import 'offline_hinglish_screen.dart';
 import 'vision_screen.dart';
 
+/// Home (Update 10, final): text + voice only, ChatGPT-clean.
+///
+/// Minimal top bar, glowing orb + greeting (or the chat transcript once a
+/// conversation starts), floating glass composer. Every feature lives in
+/// the "+" glass sheet so home stays clear. Layout contract that fixes the
+/// yellow overflow stripes: top bar and composer are fixed, the middle
+/// area always scrolls — small screens, large fonts and the open keyboard
+/// can never overflow.
 class AgentHomeScreen extends StatefulWidget {
   final AgentController controller;
   final VoidCallback onOpenPermissions;
   final VoidCallback onOpenSettings;
+  final VoidCallback onOpenMemory;
 
   const AgentHomeScreen({
     super.key,
     required this.controller,
     required this.onOpenPermissions,
     required this.onOpenSettings,
+    required this.onOpenMemory,
   });
 
   @override
@@ -31,10 +42,22 @@ class AgentHomeScreen extends StatefulWidget {
 class _AgentHomeScreenState extends State<AgentHomeScreen> {
   final TextEditingController _textController = TextEditingController();
   int _feedTab = 0; // 0 = Transcript, 1 = Actions
+  final ScrollController _scrollController = ScrollController();
+  bool _hasText = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _textController.addListener(() {
+      final has = _textController.text.trim().isNotEmpty;
+      if (has != _hasText) setState(() => _hasText = has);
+    });
+  }
 
   @override
   void dispose() {
     _textController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -45,1011 +68,232 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
     _textController.clear();
   }
 
+  void _push(Widget screen, [BuildContext? sheetContext]) {
+    if (sheetContext != null) Navigator.of(sheetContext).pop();
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
     final hasKey = c.settings.apiKey.trim().isNotEmpty;
-    final perms = c.permissions;
+    final conversationActive =
+        c.isSessionActive ||
+        c.isRunningTextTask ||
+        c.transcripts.isNotEmpty ||
+        c.actions.isNotEmpty;
 
-    return SafeArea(
-      child: Column(
+    return GlassBackground(
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            _topBar(c),
+            if (!hasKey)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                child: _warningBanner(c, hasKey),
+              ),
+            if (c.lastError != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: _errorBanner(c.lastError!),
+              ),
+            Expanded(
+              child: conversationActive ? _chatArea(c) : _greetingArea(c),
+            ),
+            if (c.isSessionActive) ...[
+              _controlButtons(c),
+              if (c.cameraVisionActive)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  child: _cameraCard(c),
+                ),
+              const SizedBox(height: 8),
+            ],
+            _composer(c),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _greetingArea(AgentController c) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                VoiceOrb(
+                  state: c.sessionState,
+                  micAmplitude: c.micAmplitude,
+                  speakerAmplitude: c.speakerAmplitude,
+                  offline: c.offlineModeActive,
+                  size: 168,
+                  onTap: () => c.startSession(),
+                ),
+                const SizedBox(height: 26),
+                const Text(
+                  "Hello, I'm Rose",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.2,
+                    color: RoseColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  c.offlineModeActive
+                      ? "I'm offline — speak or type, I'll handle it without internet"
+                      : "Speak or type, I'll get it done",
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    color: RoseColors.textSecondary,
+                  ),
+                ),
+                if (c.statusMessage != null) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    c.statusMessage!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: RoseColors.textMuted,
+                    ),
+                  ),
+                ],
+                // Keep the greeting in the upper-middle like the mockup.
+                SizedBox(height: constraints.maxHeight * 0.16),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _chatArea(AgentController c) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Row(
+            children: [
+              VoiceOrb(
+                state: c.sessionState,
+                micAmplitude: c.micAmplitude,
+                speakerAmplitude: c.speakerAmplitude,
+                offline: c.offlineModeActive,
+                size: 64,
+                onTap: () {
+                  if (c.isSessionActive) {
+                    c.stopSession();
+                  } else {
+                    c.startSession();
+                  }
+                },
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  c.statusMessage ??
+                      (c.isSessionActive
+                          ? 'Rose is listening...'
+                          : "Speak or type, I'll get it done"),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: RoseColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _feedToggle(c),
+        ),
+        const SizedBox(height: 6),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: _feedTab == 0
+                ? _buildTranscriptList(c)
+                : _buildActionsList(c),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------- top bar
+  Widget _topBar(AgentController c) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 10, 10, 2),
+      child: Row(
         children: [
-          // Header
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1E293B),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFF334155)),
-                  ),
-                  child: const Icon(
-                    Icons.auto_awesome_rounded,
-                    color: Color(0xFF38BDF8),
-                    size: 20,
-                  ),
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [RoseColors.rose, RoseColors.violet, RoseColors.indigo],
+              ),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+              boxShadow: [
+                BoxShadow(
+                  color: RoseColors.rose.withValues(alpha: 0.4),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Rose Live Agent',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.2,
-                        ),
-                      ),
-                      Text(
-                        c.settings.modelId,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: Color(0xFF94A3B8),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (c.transcripts.isNotEmpty || c.actions.isNotEmpty)
-                  IconButton(
-                    tooltip: 'Clear logs',
-                    onPressed: c.clearLogs,
-                    icon: const Icon(
-                      Icons.delete_sweep_outlined,
-                      color: Color(0xFF94A3B8),
-                    ),
-                  ),
               ],
             ),
-          ),
-
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final feedWidget = _feedTab == 0
-                    ? _buildTranscriptList(c)
-                    : _buildActionsList(c);
-                final middleChildren = <Widget>[
-                  // Setup Warning Banner if API key or Accessibility missing
-                  if (!hasKey || !perms.coreReady)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF422006)
-                              .withValues(alpha: 0.55),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                              color: const Color(0xFFF59E0B)
-                                .withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.warning_amber_rounded,
-                              color: Color(0xFFFBBF24),
-                              size: 20,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                !hasKey
-                                    ? 'Gemini API key add karein (Settings mein).'
-                                    : 'Full phone control ke liye Mic & Accessibility enable karein.',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: Color(0xFFFEF3C7),
-                                ),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: !hasKey
-                                  ? widget.onOpenSettings
-                                  : widget.onOpenPermissions,
-                              child: Text(!hasKey ? 'Settings' : 'Setup'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                  if (c.lastError != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF450A0A)
-                              .withValues(alpha: 0.65),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                              color: const Color(0xFFEF4444)
-                                .withValues(alpha: 0.5),
-                          ),
-                        ),
-                        child: Text(
-                          c.lastError!,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFFFECACA),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                  // Voice Orb + Controls
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Column(
-                      children: [
-                        VoiceOrb(
-                          state: c.sessionState,
-                          micAmplitude: c.micAmplitude,
-                          speakerAmplitude: c.speakerAmplitude,
-                          onTap: () {
-                            if (c.isSessionActive) {
-                              c.stopSession();
-                            } else {
-                              c.startSession();
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          c.statusMessage ??
-                              (c.isSessionActive
-                                  ? 'Active'
-                                  : 'Tap orb to start Voice-to-Voice Control'),
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFFCBD5E1),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            FilledButton.tonalIcon(
-                              onPressed: c.isSessionActive
-                                  ? c.toggleMute
-                                  : null,
-                              icon: Icon(
-                                c.isMuted
-                                    ? Icons.mic_off_rounded
-                                    : Icons.mic_rounded,
-                                size: 18,
-                              ),
-                              label: Text(c.isMuted ? 'Muted' : 'Mic On'),
-                            ),
-                            FilledButton.tonalIcon(
-                              onPressed: () {
-                                c.updateSettings(
-                                  c.settings.copyWith(
-                                    speakerphone: !c.settings.speakerphone,
-                                  ),
-                                );
-                              },
-                              icon: Icon(
-                                c.settings.speakerphone
-                                    ? Icons.volume_up_rounded
-                                    : Icons.hearing_rounded,
-                                size: 18,
-                              ),
-                              label: Text(
-                                c.settings.speakerphone
-                                  ? 'Speaker'
-                                    : 'Earpiece',
-                              ),
-                            ),
-                            FilledButton.tonalIcon(
-                              style: c.cameraVisionActive
-                                  ? FilledButton.styleFrom(
-                                      backgroundColor: const Color(0xFF0284C7),
-                                      foregroundColor: Colors.white,
-                                    )
-                                  : null,
-                              onPressed: () async {
-                                if (!c.isSessionActive) {
-                                  await c.startSession();
-                                }
-                                if (context.mounted) {
-                                  final res = await c.setCameraVision(
-                                    !c.cameraVisionActive,
-                                    facing: c.cameraFacing,
-                                  );
-                                  if (res['ok'] != true && context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                            res['error']?.toString() ??
-                                              'Camera failed',
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                              icon: Icon(
-                                c.cameraVisionActive
-                                    ? Icons.videocam_rounded
-                                    : Icons.videocam_outlined,
-                                size: 18,
-                              ),
-                              label: Text(
-                                c.cameraVisionActive ? 'Cam ON' : 'Camera',
-                              ),
-                            ),
-                            FilterChip(
-                              label: const Text(
-                                'Live Screen',
-                                style: TextStyle(fontSize: 12),
-                              ),
-                              avatar: Icon(
-                                Icons.screen_share_outlined,
-                                size: 16,
-                                color: c.settings.continuousScreenStream
-                                    ? const Color(0xFF34D399)
-                                    : const Color(0xFF94A3B8),
-                              ),
-                              selected: c.settings.continuousScreenStream,
-                              onSelected: (v) {
-                                c.updateSettings(
-                                  c.settings.copyWith(
-                                    continuousScreenStream: v,
-                                  ),
-                                );
-                              },
-                            ),
-                            if (c.isSessionActive)
-                              FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: const Color(0xFFDC2626),
-                                  foregroundColor: Colors.white,
-                                ),
-                                onPressed: () => c.stopSession(),
-                                icon: const Icon(Icons.stop_rounded, size: 18),
-                                label: const Text('Stop'),
-                              ),
-                          ],
-                        ),
-                        if (c.cameraVisionActive) ...[
-                          const SizedBox(height: 8),
-                          Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 16),
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF131A2B),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                  color: const Color(0xFF38BDF8)
-                                    .withValues(alpha: 0.5),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: c.lastCameraFrame != null
-                                      ? Image.memory(
-                                          c.lastCameraFrame!,
-                                          width: 72,
-                                          height: 54,
-                                          fit: BoxFit.cover,
-                                          gaplessPlayback: true,
-                                        )
-                                      : Container(
-                                          width: 72,
-                                          height: 54,
-                                          color: const Color(0xFF0B0F19),
-                                          child: const Icon(
-                                              Icons.camera_alt_rounded,
-                                            size: 20,
-                                          ),
-                                        ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Live Camera Vision (${c.cameraFacing}) streaming to Rose...',
-                                    style: const TextStyle(
-                                        fontSize: 12,
-                                      color: Color(0xFFCBD5E1),
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Switch camera',
-                                  onPressed: c.switchCameraFacing,
-                                  icon: const Icon(
-                                    Icons.cameraswitch_rounded,
-                                    size: 20,
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Close camera',
-                                  onPressed: () => c.setCameraVision(false),
-                                  icon: const Icon(
-                                    Icons.close_rounded,
-                                    size: 20,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-
-                  // Quick command chips (works with Gemini Voice when ON, or Mercury LLM when Voice is OFF)
-                  SizedBox(
-                    height: 38,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      children: [
-                        _quickChip('Morning brief sunao'),
-                        _quickChip('Screen dekho'),
-                        _quickChip('WhatsApp kholo'),
-                        _quickChip('Notifications padho'),
-                        _quickChip('Battery status batao'),
-                        _quickChip('Flashlight ON karo'),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 6),
-
-                  // Morning Brief card (Update 2)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Material(
-                      color: const Color(0xFF131A2B),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: const BorderSide(color: Color(0xFF283548)),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        leading: const Icon(
-                          Icons.wb_sunny_rounded,
-                          color: Color(0xFFFBBF24),
-                        ),
-                        title: const Text(
-                          'Morning Brief',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        subtitle: Text(
-                          c.morningBrief == null
-                              ? '40 notifications, 30 second me — '
-                                  'important pehle, promo side me'
-                              : '${c.morningBrief!.triage.totalSeen} '
-                                  'notifications • '
-                                  '${c.morningBrief!.triage.important.length} '
-                                  'important • '
-                                  '${c.morningBrief!.triage.creatorAlerts.length} '
-                                  'creator alerts',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Color(0xFF64748B),
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => MorningBriefScreen(controller: c),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  // Offline Hinglish card (Update 3)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Material(
-                      color: const Color(0xFF131A2B),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(
-                          color: c.offlineModeActive
-                              ? const Color(0xFFF59E0B)
-                              : const Color(0xFF283548),
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        leading: Icon(
-                          c.offlineModeActive
-                              ? Icons.airplanemode_active_rounded
-                              : Icons.offline_bolt_rounded,
-                          color: c.offlineModeActive
-                              ? const Color(0xFFFBBF24)
-                              : const Color(0xFF38BDF8),
-                        ),
-                        title: Row(
-                          children: [
-                            const Text(
-                              'Offline Hinglish Mode',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            if (c.offlineModeActive) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF59E0B),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Text(
-                                  'OFFLINE',
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF1C1005),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        subtitle: Text(
-                          c.offlineListening
-                              ? 'Sun rahi hoon... Hinglish me boliye'
-                              : c.offlineModeActive
-                                  ? 'Internet band hai — "torch jalao", '
-                                      '"alarm lagao" on-device chalega'
-                                  : 'Internet band hote hi apne aap on: '
-                                      'torch, alarm, app, brief — bina net',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Color(0xFF64748B),
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  OfflineHinglishScreen(controller: c),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  // Macros & Skills card (Update 4)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Material(
-                      color: const Color(0xFF131A2B),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(
-                          color: c.macroRecording
-                              ? const Color(0xFFEF4444)
-                              : const Color(0xFF283548),
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        leading: Icon(
-                          c.macroRecording
-                              ? Icons.fiber_manual_record_rounded
-                              : Icons.bolt_rounded,
-                          color: c.macroRecording
-                              ? const Color(0xFFF87171)
-                              : const Color(0xFFA78BFA),
-                        ),
-                        title: const Text(
-                          'Macros & Skills',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        subtitle: Text(
-                          c.macroRecording
-                              ? 'Recording ON hai — taps capture ho rahe hain'
-                              : c.runningMacroId != null
-                                  ? (c.macroProgress ?? 'Macro chal raha hai...')
-                                  : c.recordedMacros.isEmpty
-                                      ? 'Ek baar sikha do, Rose hamesha yaad rakhegi'
-                                      : '${c.recordedMacros.length} macros — naam bolo, Rose chala degi',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Color(0xFF64748B),
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => MacrosScreen(controller: c),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // MCP card (Update 5)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Material(
-                      color: const Color(0xFF131A2B),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(
-                          color: c.mcpServerRunning
-                              ? const Color(0xFF34D399)
-                              : const Color(0xFF283548),
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.hub_rounded,
-                          color: c.mcpServerRunning
-                              ? const Color(0xFF34D399)
-                              : const Color(0xFFA78BFA),
-                        ),
-                        title: Row(
-                          children: [
-                            const Text(
-                              'MCP — PC ↔ Rose',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            if (c.mcpServerRunning) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF34D399),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Text(
-                                  'SERVER ON',
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF052E1B),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        subtitle: Text(
-                          c.mcpServerRunning
-                              ? 'PC se control ON hai: ${c.mcpServerUrl}'
-                              : c.mcpServers.isEmpty
-                                  ? 'PC wala AI phone ko bole, Rose bahar ke tools use kare'
-                                  : '${c.mcpServers.length} external MCP server jude hain',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Color(0xFF64748B),
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => McpScreen(controller: c),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Memory Manager card (Update 6)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Material(
-                      color: const Color(0xFF131A2B),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: const BorderSide(color: Color(0xFF283548)),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        leading: const Icon(
-                          Icons.auto_stories_rounded,
-                          color: Color(0xFFF472B6),
-                        ),
-                        title: const Text(
-                          'Rose ki Yaadein',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        subtitle: const Text(
-                          'Kya yaad hai, badlo ya bhool jao — encrypted backup ke saath',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Color(0xFF64748B),
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  MemoryManagerScreen(controller: c),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Phone ↔ PC handoff card (Update 7)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Material(
-                      color: const Color(0xFF131A2B),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(
-                          color: c.handoffRunning
-                              ? const Color(0xFF34D399)
-                              : const Color(0xFF283548),
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.swap_horiz_rounded,
-                          color: c.handoffRunning
-                              ? const Color(0xFF34D399)
-                              : const Color(0xFF38BDF8),
-                        ),
-                        title: Row(
-                          children: [
-                            const Text(
-                              'Phone ↔ PC',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            if (c.handoffRunning) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF34D399),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Text(
-                                  'ON',
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF052E1B),
-                                  ),
-                                ),
-                              ),
-                            ],
-                            if (c.handoffUnreadCount > 0) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF472B6),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  '${c.handoffUnreadCount} naya',
-                                  style: const TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF2B0A1B),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        subtitle: Text(
-                          c.handoffRinging
-                              ? 'Phone baj raha hai — band karne ke liye kholo'
-                              : c.handoffRunning
-                              ? 'PC se jude ho: ${c.handoffUrl}'
-                              : 'Clipboard, file, link PC se badlo — '
-                                    'PC se phone bhi bajao',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Color(0xFF64748B),
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => HandoffScreen(controller: c),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Vision snapshot card (Update 8)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Material(
-                      color: const Color(0xFF131A2B),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: const BorderSide(color: Color(0xFF283548)),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        leading: const Icon(
-                          Icons.visibility_rounded,
-                          color: Color(0xFF38BDF8),
-                        ),
-                        title: const Text(
-                          'Rose ki Aankhein',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        subtitle: const Text(
-                          'Ye kya hai, photo padho, translate, document '
-                          'samjhao — ek photo, ek jawab',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Color(0xFF64748B),
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => VisionScreen(controller: c),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Credential Locker card (Update 9)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Material(
-                      color: const Color(0xFF131A2B),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(
-                          color: c.vaultUnlocked
-                              ? const Color(0xFF34D399)
-                              : const Color(0xFF283548),
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        leading: Icon(
-                          c.vaultUnlocked
-                              ? Icons.lock_open_rounded
-                              : Icons.lock_rounded,
-                          color: c.vaultUnlocked
-                              ? const Color(0xFF34D399)
-                              : const Color(0xFFFBBF24),
-                        ),
-                        title: Row(
-                          children: [
-                            const Text(
-                              'Credential Locker',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: c.vaultUnlocked
-                                    ? const Color(0xFF34D399)
-                                    : const Color(0xFF334155),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                !c.vaultExists
-                                    ? 'SETUP'
-                                    : c.vaultUnlocked
-                                    ? 'UNLOCKED'
-                                    : 'LOCKED',
-                                style: TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: c.vaultUnlocked
-                                      ? const Color(0xFF052E1B)
-                                      : const Color(0xFFE2E8F0),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        subtitle: Text(
-                          !c.vaultExists
-                              ? 'Passwords save karo — Rose bharegi, dekhegi nahi'
-                              : '${c.vaultEntryCount} logins saved — '
-                                    '"password bhar do" bolo',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Color(0xFF64748B),
-                        ),
-                        onTap: () async {
-                          await Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  CredentialLockerScreen(controller: c),
-                            ),
-                          );
-                          await c.refreshVaultState();
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Feed Toggle (Transcript vs Actions)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: SegmentedButton<int>(
-                      segments: [
-                        ButtonSegment(
-                          value: 0,
-                          icon: const Icon(
-                            Icons.chat_bubble_outline_rounded,
-                            size: 16,
-                          ),
-                          label: Text('Voice Log (${c.transcripts.length})'),
-                        ),
-                        ButtonSegment(
-                          value: 1,
-                          icon: const Icon(Icons.terminal_rounded, size: 16),
-                          label: Text('Actions (${c.actions.length})'),
-                        ),
-                      ],
-                      selected: {_feedTab},
-                      onSelectionChanged: (sel) =>
-                          setState(() => _feedTab = sel.first),
-                    ),
-                  ),
-
-                  const SizedBox(height: 8),
-                ];
-
-                final compact = constraints.maxHeight < 500;
-                if (compact) {
-                  return SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        ...middleChildren,
-                        SizedBox(height: 180, child: feedWidget),
-                      ],
-                    ),
-                  );
-                }
-
-                return Column(
-                  children: [
-                    ...middleChildren,
-                    Expanded(child: feedWidget),
-                  ],
-                );
-              },
+            child: const Icon(
+              Icons.local_florist_rounded,
+              color: Color(0xFFFBCFE8),
+              size: 21,
             ),
           ),
-
-          // Always-Available Text Input Bar (Gemini Live when Voice ON, Inception Mercury when Voice OFF)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _textController,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _sendPrompt(),
-                    decoration: InputDecoration(
-                      hintText: c.offlineModeActive
-                          ? 'Offline Hinglish: "torch jalao"'
-                          : c.isSessionActive
-                              ? 'Type command (Gemini Voice)...'
-                              : 'Type task via ${c.settings.inceptionModelId} (No Voice)...',
-                      isDense: true,
-                      filled: true,
-                      fillColor: const Color(0xFF131A2B),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: const BorderSide(color: Color(0xFF334155)),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                c.isRunningTextTask
-                    ? const SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: Padding(
-                          padding: EdgeInsets.all(8),
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
-                        ),
-                      )
-                    : IconButton.filled(
-                        onPressed: _sendPrompt,
-                        icon: const Icon(Icons.send_rounded),
-                      ),
-              ],
+          const SizedBox(width: 12),
+          const Text(
+            'Rose',
+            style: TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.2,
+              color: RoseColors.textPrimary,
+            ),
+          ),
+          const Spacer(),
+          if (c.transcripts.isNotEmpty || c.actions.isNotEmpty)
+            IconButton(
+              tooltip: 'Clear logs',
+              onPressed: c.clearLogs,
+              icon: const Icon(
+                Icons.delete_sweep_outlined,
+                color: RoseColors.textSecondary,
+              ),
+            ),
+          IconButton(
+            tooltip: 'Settings',
+            onPressed: widget.onOpenSettings,
+            icon: const Icon(
+              Icons.settings_outlined,
+              color: RoseColors.textSecondary,
+              size: 26,
             ),
           ),
         ],
@@ -1057,13 +301,392 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
     );
   }
 
-  Widget _quickChip(String label) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ActionChip(
-        label: Text(label, style: const TextStyle(fontSize: 12)),
-        onPressed: () => widget.controller.sendTextCommand(label),
+  // --------------------------------------------------------------- banners
+  Widget _warningBanner(AgentController c, bool hasKey) {
+    return GlassSurface(
+      radius: 18,
+      tint: RoseColors.amber,
+      borderColor: RoseColors.amber.withValues(alpha: 0.35),
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.warning_amber_rounded,
+            color: RoseColors.amber,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              !hasKey ? 'Add your Gemini API key in Settings.' : 'Enable Mic & Accessibility for full phone control.',
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFFFEF3C7)),
+            ),
+          ),
+          TextButton(
+            onPressed: !hasKey
+                ? widget.onOpenSettings
+                : widget.onOpenPermissions,
+            child: Text(!hasKey ? 'Settings' : 'Setup'),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _errorBanner(String error) {
+    return GlassSurface(
+      radius: 18,
+      tint: const Color(0xFFEF4444),
+      borderColor: const Color(0xFFEF4444).withValues(alpha: 0.4),
+      padding: const EdgeInsets.all(12),
+      child: Text(
+        error,
+        style: const TextStyle(fontSize: 12, color: Color(0xFFFECACA)),
+      ),
+    );
+  }
+
+  Widget _controlButtons(AgentController c) {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        _GlassRoundButton(
+          icon: c.isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+          label: c.isMuted ? 'Muted' : 'Mic On',
+          active: c.isSessionActive && !c.isMuted,
+          onPressed: c.isSessionActive ? c.toggleMute : null,
+        ),
+        _GlassRoundButton(
+          icon: c.settings.speakerphone
+              ? Icons.volume_up_rounded
+              : Icons.hearing_rounded,
+          label: c.settings.speakerphone ? 'Speaker' : 'Earpiece',
+          active: c.settings.speakerphone,
+          onPressed: () {
+            c.updateSettings(
+              c.settings.copyWith(speakerphone: !c.settings.speakerphone),
+            );
+          },
+        ),
+        _GlassRoundButton(
+          icon: c.cameraVisionActive
+              ? Icons.videocam_rounded
+              : Icons.videocam_outlined,
+          label: c.cameraVisionActive ? 'Cam ON' : 'Camera',
+          active: c.cameraVisionActive,
+          onPressed: () async {
+            if (!c.isSessionActive) {
+              await c.startSession();
+            }
+            if (mounted) {
+              final res = await c.setCameraVision(
+                !c.cameraVisionActive,
+                facing: c.cameraFacing,
+              );
+              if (res['ok'] != true && mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(res['error']?.toString() ?? 'Camera failed'),
+                  ),
+                );
+              }
+            }
+          },
+        ),
+        _GlassRoundButton(
+          icon: Icons.screen_share_outlined,
+          label: 'Live Screen',
+          active: c.settings.continuousScreenStream,
+          onPressed: () {
+            c.updateSettings(
+              c.settings.copyWith(
+                continuousScreenStream: !c.settings.continuousScreenStream,
+              ),
+            );
+          },
+        ),
+        if (c.isSessionActive)
+          _GlassRoundButton(
+            icon: Icons.stop_rounded,
+            label: 'Stop',
+            active: true,
+            danger: true,
+            onPressed: () => c.stopSession(),
+          ),
+      ],
+    );
+  }
+
+  Widget _cameraCard(AgentController c) {
+    return GlassSurface(
+      radius: 20,
+      borderColor: RoseColors.cyan.withValues(alpha: 0.4),
+      padding: const EdgeInsets.all(10),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: c.lastCameraFrame != null
+                ? Image.memory(
+                    c.lastCameraFrame!,
+                    width: 72,
+                    height: 54,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                  )
+                : Container(
+                    width: 72,
+                    height: 54,
+                    color: RoseColors.midnight,
+                    child: const Icon(Icons.camera_alt_rounded, size: 20),
+                  ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Live camera vision (${c.cameraFacing}) streaming to Rose...',
+              style: const TextStyle(
+                fontSize: 12,
+                color: RoseColors.textSecondary,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Switch camera',
+            onPressed: c.switchCameraFacing,
+            icon: const Icon(Icons.cameraswitch_rounded, size: 20),
+          ),
+          IconButton(
+            tooltip: 'Close camera',
+            onPressed: () => c.setCameraVision(false),
+            icon: const Icon(Icons.close_rounded, size: 20),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ----------------------------------------------------------------- chips
+  Widget _quickChips(BuildContext sheetContext) {
+    const labels = [
+      ('Read my morning brief', Icons.auto_awesome_rounded),
+      ('Look at my screen', Icons.smartphone_rounded),
+      ('Open WhatsApp', Icons.chat_rounded),
+      ('Read my notifications', Icons.notifications_rounded),
+      ('Battery status', Icons.battery_charging_full_rounded),
+      ('Turn on the flashlight', Icons.flashlight_on_rounded),
+    ];
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: labels.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, i) {
+          return Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(999),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                widget.controller.sendTextCommand(labels[i].$1);
+              },
+              child: GlassSurface(
+                radius: 999,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(labels[i].$2, size: 16, color: RoseColors.cyan),
+                    const SizedBox(width: 7),
+                    Text(
+                      labels[i].$1,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: RoseColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------- feature cards
+  List<Widget> _featureCards(AgentController c, BuildContext sheetContext) {
+    final cards = <Widget>[
+      _FeatureCard(
+        icon: Icons.wb_sunny_rounded,
+        gradient: const [Color(0xFFFBBF24), Color(0xFFF97316)],
+        title: 'Morning Brief',
+        subtitle: c.morningBrief == null
+            ? '40 notifications in 30 seconds — important first, promos aside'
+            : '${c.morningBrief!.triage.totalSeen} notifications • '
+                  '${c.morningBrief!.triage.important.length} important • '
+                  '${c.morningBrief!.triage.creatorAlerts.length} creator alerts',
+        onTap: () => _push(MorningBriefScreen(controller: c), sheetContext),
+      ),
+      _FeatureCard(
+        icon: c.offlineModeActive
+            ? Icons.airplanemode_active_rounded
+            : Icons.offline_bolt_rounded,
+        gradient: const [Color(0xFF38BDF8), Color(0xFF6366F1)],
+        title: 'Offline Mode',
+        badges: [
+          if (c.offlineModeActive)
+            const GlassBadge(label: 'OFFLINE', color: RoseColors.amber),
+        ],
+        accentBorder: c.offlineModeActive
+            ? RoseColors.amber.withValues(alpha: 0.55)
+            : null,
+        subtitle: c.offlineListening
+            ? 'Listening... speak in English or Hinglish'
+            : c.offlineModeActive
+            ? 'No internet — torch, alarms and more still work on-device'
+            : 'Turns on automatically without internet: torch, alarm, apps, brief',
+        onTap: () => _push(OfflineHinglishScreen(controller: c), sheetContext),
+      ),
+      _FeatureCard(
+        icon: c.macroRecording
+            ? Icons.fiber_manual_record_rounded
+            : Icons.bolt_rounded,
+        gradient: const [Color(0xFFA78BFA), Color(0xFFF472B6)],
+        title: 'Macros & Skills',
+        accentBorder: c.macroRecording
+            ? const Color(0xFFEF4444).withValues(alpha: 0.55)
+            : null,
+        subtitle: c.macroRecording
+            ? 'Recording is ON — capturing your taps'
+            : c.runningMacroId != null
+            ? (c.macroProgress ?? 'Macro is running...')
+            : c.recordedMacros.isEmpty
+            ? 'Teach Rose once, she will remember forever'
+            : '${c.recordedMacros.length} macros — say the name and Rose runs it',
+        onTap: () => _push(MacrosScreen(controller: c), sheetContext),
+      ),
+      _FeatureCard(
+        icon: Icons.hub_rounded,
+        gradient: const [Color(0xFF34D399), Color(0xFF38BDF8)],
+        title: 'MCP — PC ↔ Rose',
+        badges: [
+          if (c.mcpServerRunning)
+            const GlassBadge(label: 'SERVER ON', color: RoseColors.mint),
+        ],
+        accentBorder: c.mcpServerRunning
+            ? RoseColors.mint.withValues(alpha: 0.55)
+            : null,
+        subtitle: c.mcpServerRunning
+            ? 'PC control is ON: ${c.mcpServerUrl}'
+            : c.mcpServers.isEmpty
+            ? 'Let your PC AI control the phone, and Rose use external tools'
+            : '${c.mcpServers.length} external MCP servers connected',
+        onTap: () => _push(McpScreen(controller: c), sheetContext),
+      ),
+      _FeatureCard(
+        icon: Icons.auto_stories_rounded,
+        gradient: const [Color(0xFFF472B6), Color(0xFFA78BFA)],
+        title: "Rose's Memory",
+        subtitle:
+            'See, edit or erase what Rose remembers — with encrypted backup',
+        onTap: () => _push(MemoryManagerScreen(controller: c), sheetContext),
+      ),
+      _FeatureCard(
+        icon: Icons.swap_horiz_rounded,
+        gradient: const [Color(0xFF38BDF8), Color(0xFF34D399)],
+        title: 'Phone ↔ PC',
+        badges: [
+          if (c.handoffRunning)
+            const GlassBadge(label: 'ON', color: RoseColors.mint),
+          if (c.handoffUnreadCount > 0)
+            GlassBadge(
+              label: '${c.handoffUnreadCount} new',
+              color: RoseColors.rose,
+            ),
+        ],
+        accentBorder: c.handoffRunning
+            ? RoseColors.mint.withValues(alpha: 0.55)
+            : null,
+        subtitle: c.handoffRinging
+            ? 'Your phone is ringing — open to stop it'
+            : c.handoffRunning
+            ? 'Connected to PC: ${c.handoffUrl}'
+            : 'Swap clipboard, files and links with your PC — even ring your phone',
+        onTap: () => _push(HandoffScreen(controller: c), sheetContext),
+      ),
+      _FeatureCard(
+        icon: Icons.visibility_rounded,
+        gradient: const [Color(0xFF818CF8), Color(0xFF38BDF8)],
+        title: "Rose's Eyes",
+        subtitle: 'Identify, read, translate or explain a document — one photo, one answer',
+        onTap: () => _push(VisionScreen(controller: c), sheetContext),
+      ),
+      _FeatureCard(
+        icon: c.vaultUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
+        gradient: const [Color(0xFFFBBF24), Color(0xFFF472B6)],
+        title: 'Credential Locker',
+        badges: [
+          GlassBadge(
+            label: !c.vaultExists
+                ? 'SETUP'
+                : c.vaultUnlocked
+                ? 'UNLOCKED'
+                : 'LOCKED',
+            color: c.vaultUnlocked ? RoseColors.mint : const Color(0xFF475569),
+            foreground: c.vaultUnlocked ? null : const Color(0xFFE2E8F0),
+          ),
+        ],
+        accentBorder: c.vaultUnlocked
+            ? RoseColors.mint.withValues(alpha: 0.55)
+            : null,
+        subtitle: !c.vaultExists
+            ? 'Save passwords — Rose fills them, never sees them'
+            : '${c.vaultEntryCount} logins saved — say "fill my password"',
+        onTap: () async {
+          Navigator.of(sheetContext).pop();
+          await Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => CredentialLockerScreen(controller: c),
+            ),
+          );
+          await c.refreshVaultState();
+        },
+      ),
+    ];
+    return [
+      for (var i = 0; i < cards.length; i++) ...[
+        if (i > 0) const SizedBox(height: 11),
+        cards[i],
+      ],
+    ];
+  }
+
+  // ------------------------------------------------------------------ feed
+  Widget _feedToggle(AgentController c) {
+    return SegmentedButton<int>(
+      segments: [
+        ButtonSegment(
+          value: 0,
+          icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
+          label: Text('Voice Log (${c.transcripts.length})'),
+        ),
+        ButtonSegment(
+          value: 1,
+          icon: const Icon(Icons.terminal_rounded, size: 16),
+          label: Text('Actions (${c.actions.length})'),
+        ),
+      ],
+      selected: {_feedTab},
+      onSelectionChanged: (sel) => setState(() => _feedTab = sel.first),
     );
   }
 
@@ -1073,16 +696,16 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: 28),
           child: Text(
-            'Orb tap karke Live Voice session start karein.\nExample: "WhatsApp kholo", "YouTube pe song chalao", "Screen pe kya hai?"',
+            'Tap the orb to start a live voice session.\nTry: "Open WhatsApp", "Play a song on YouTube", "What is on my screen?"',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Color(0xFF64748B), fontSize: 13.5),
+            style: TextStyle(color: RoseColors.textMuted, fontSize: 13.5),
           ),
         ),
       );
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
       itemCount: c.transcripts.length,
       itemBuilder: (context, idx) {
         final item = c.transcripts[idx];
@@ -1097,7 +720,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                 item.text,
                 style: const TextStyle(
                   fontSize: 11.5,
-                  color: Color(0xFF94A3B8),
+                  color: RoseColors.textMuted,
                 ),
               ),
             ),
@@ -1113,19 +736,30 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
               maxWidth: MediaQuery.of(context).size.width * 0.78,
             ),
             decoration: BoxDecoration(
-              color: isUser
-                  ? const Color(0xFF1D4ED8).withValues(alpha: 0.35)
-                  : const Color(0xFF131A2B),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isUser
-                    ? const Color(0xFF3B82F6).withValues(alpha: 0.45)
-                    : const Color(0xFF283548),
+              gradient: isUser
+                  ? LinearGradient(
+                      colors: [
+                        RoseColors.indigo.withValues(alpha: 0.55),
+                        RoseColors.violet.withValues(alpha: 0.35),
+                      ],
+                    )
+                  : null,
+              color: isUser ? null : Colors.white.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.only(
+                topLeft: const Radius.circular(18),
+                topRight: const Radius.circular(18),
+                bottomLeft: Radius.circular(isUser ? 18 : 6),
+                bottomRight: Radius.circular(isUser ? 6 : 18),
               ),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
             ),
             child: Text(
               item.text,
-              style: const TextStyle(fontSize: 13.5, height: 1.35),
+              style: const TextStyle(
+                fontSize: 13.5,
+                height: 1.35,
+                color: RoseColors.textPrimary,
+              ),
             ),
           ),
         );
@@ -1137,14 +771,14 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
     if (c.actions.isEmpty) {
       return const Center(
         child: Text(
-          'Agent device actions yahan dikhenge.',
-          style: TextStyle(color: Color(0xFF64748B), fontSize: 13.5),
+          'Device actions will appear here.',
+          style: TextStyle(color: RoseColors.textMuted, fontSize: 13.5),
         ),
       );
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
       itemCount: c.actions.length,
       itemBuilder: (context, idx) {
         final act = c.actions[idx];
@@ -1173,99 +807,98 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
             break;
         }
 
-        return Container(
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: const Color(0xFF131A2B),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFF233044)),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, color: badgeColor, size: 18),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      act.toolName,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                        color: Color(0xFFE2E8F0),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      act.argsSummary,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: Color(0xFF94A3B8),
-                      ),
-                    ),
-                    if (act.resultSummary != null) ...[
-                      const SizedBox(height: 4),
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: GlassSurface(
+            radius: 16,
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, color: badgeColor, size: 18),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        act.resultSummary!,
-                        style: TextStyle(fontSize: 11.5, color: badgeColor),
-                      ),
-                    ],
-                    if (act.beforeShot != null || act.afterShot != null) ...[
-                      const SizedBox(height: 8),
-                      InkWell(
-                        onTap: () => _showActionShotsDialog(act),
-                        borderRadius: BorderRadius.circular(8),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (act.beforeShot != null)
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(6),
-                                child: Image.memory(
-                                  act.beforeShot!,
-                                  width: 44,
-                                  height: 76,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                            if (act.beforeShot != null && act.afterShot != null)
-                              const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 6),
-                                child: Icon(
-                                  Icons.arrow_forward_rounded,
-                                  size: 14,
-                                  color: Color(0xFF94A3B8),
-                                ),
-                              ),
-                            if (act.afterShot != null)
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(6),
-                                child: Image.memory(
-                                  act.afterShot!,
-                                  width: 44,
-                                  height: 76,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                            const SizedBox(width: 8),
-                            const Text(
-                              'Tap to inspect',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Color(0xFF38BDF8),
-                              ),
-                            ),
-                          ],
+                        act.toolName,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                          color: RoseColors.textPrimary,
                         ),
                       ),
+                      const SizedBox(height: 2),
+                      Text(
+                        act.argsSummary,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: RoseColors.textMuted,
+                        ),
+                      ),
+                      if (act.resultSummary != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          act.resultSummary!,
+                          style: TextStyle(fontSize: 11.5, color: badgeColor),
+                        ),
+                      ],
+                      if (act.beforeShot != null || act.afterShot != null) ...[
+                        const SizedBox(height: 8),
+                        InkWell(
+                          onTap: () => _showActionShotsDialog(act),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (act.beforeShot != null)
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Image.memory(
+                                    act.beforeShot!,
+                                    width: 44,
+                                    height: 76,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              if (act.beforeShot != null &&
+                                  act.afterShot != null)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 6),
+                                  child: Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 14,
+                                    color: RoseColors.textMuted,
+                                  ),
+                                ),
+                              if (act.afterShot != null)
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Image.memory(
+                                    act.afterShot!,
+                                    width: 44,
+                                    height: 76,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              const SizedBox(width: 8),
+                              const Text(
+                                'Tap to inspect',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: RoseColors.cyan,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -1276,7 +909,6 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF131A2B),
         title: Text(act.toolName, style: const TextStyle(fontSize: 15)),
         content: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -1290,7 +922,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                       'Before',
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: Color(0xFF94A3B8),
+                        color: RoseColors.textMuted,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -1309,10 +941,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                   children: [
                     const Text(
                       'After',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: Color(0xFF34D399),
-                      ),
+                      style: TextStyle(fontSize: 11.5, color: RoseColors.mint),
                     ),
                     const SizedBox(height: 6),
                     Image.memory(
@@ -1331,6 +960,442 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
             child: const Text('Close'),
           ),
         ],
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------- composer
+  Widget _composer(AgentController c) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+      child: GlassSurface(
+        radius: 999,
+        blur: true,
+        padding: const EdgeInsets.fromLTRB(6, 5, 5, 5),
+        child: Row(
+          children: [
+            // "+" opens the glass feature sheet.
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => _openFeatureSheet(c),
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: 0.10),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.14),
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.add_rounded,
+                    color: RoseColors.textPrimary,
+                    size: 24,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _textController,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => _sendPrompt(),
+                style: const TextStyle(
+                  fontSize: 15,
+                  color: RoseColors.textPrimary,
+                ),
+                decoration: InputDecoration(
+                  hintText: c.offlineModeActive
+                      ? 'Offline: "turn on the torch"'
+                      : 'Ask Rose anything...',
+                  isDense: true,
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+              ),
+            ),
+            if (c.isRunningTextTask)
+              const SizedBox(
+                width: 42,
+                height: 42,
+                child: Padding(
+                  padding: EdgeInsets.all(10),
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+              )
+            else ...[
+              IconButton(
+                tooltip: c.isSessionActive
+                    ? (c.isMuted ? 'Unmute mic' : 'Mute mic')
+                    : 'Speak to Rose',
+                visualDensity: VisualDensity.compact,
+                onPressed: () {
+                  if (c.isSessionActive) {
+                    c.toggleMute();
+                  } else {
+                    c.startSession();
+                  }
+                },
+                icon: Icon(
+                  c.isMuted ? Icons.mic_off_rounded : Icons.mic_none_rounded,
+                  color: c.isSessionActive
+                      ? RoseColors.mint
+                      : RoseColors.textSecondary,
+                  size: 24,
+                ),
+              ),
+              // Gradient wave button: send when typing, voice mode otherwise.
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: _hasText
+                      ? _sendPrompt
+                      : () {
+                          if (c.isSessionActive) {
+                            c.stopSession();
+                          } else {
+                            c.startSession();
+                          }
+                        },
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xFF67E8F9),
+                          Color(0xFFA5B4FC),
+                          Color(0xFFF9A8D4),
+                        ],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: RoseColors.violet.withValues(alpha: 0.5),
+                          blurRadius: 16,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Icon(
+                      _hasText
+                          ? Icons.arrow_upward_rounded
+                          : c.isSessionActive
+                          ? Icons.stop_rounded
+                          : Icons.graphic_eq_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Glass bottom sheet with every feature — home stays clean, nothing lost.
+  void _openFeatureSheet(AgentController c) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return GlassBackground(
+          child: SafeArea(
+            top: false,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(sheetContext).size.height * 0.86,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 44,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 14, 20, 4),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        "Rose's features",
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: RoseColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+                      children: [
+                        _quickChips(sheetContext),
+                        const SizedBox(height: 16),
+                        ..._featureCards(c, sheetContext),
+                        const SizedBox(height: 11),
+                        _FeatureCard(
+                          icon: Icons.psychology_rounded,
+                          gradient: const [
+                            Color(0xFFA78BFA),
+                            Color(0xFF38BDF8),
+                          ],
+                          title: 'Memory',
+                          subtitle: 'View memories and scheduled jobs',
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            widget.onOpenMemory();
+                          },
+                        ),
+                        const SizedBox(height: 11),
+                        _FeatureCard(
+                          icon: Icons.shield_rounded,
+                          gradient: const [
+                            Color(0xFF34D399),
+                            Color(0xFF6366F1),
+                          ],
+                          title: 'Permissions',
+                          subtitle: c.permissions.coreReady
+                              ? 'All essential permissions are ON'
+                              : 'Mic / Accessibility setup is pending',
+                          badges: [
+                            if (!c.permissions.coreReady)
+                              const GlassBadge(
+                                label: 'SETUP',
+                                color: RoseColors.amber,
+                              ),
+                          ],
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            widget.onOpenPermissions();
+                          },
+                        ),
+                        const SizedBox(height: 11),
+                        _FeatureCard(
+                          icon: Icons.settings_rounded,
+                          gradient: const [
+                            Color(0xFF94A3B8),
+                            Color(0xFF6366F1),
+                          ],
+                          title: 'Settings',
+                          subtitle: 'API key, model, safety mode and more',
+                          badges: [
+                            if (c.settings.apiKey.trim().isEmpty)
+                              const GlassBadge(
+                                label: 'API KEY',
+                                color: RoseColors.amber,
+                              ),
+                          ],
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            widget.onOpenSettings();
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Round glass control button with label underneath (mic/speaker/camera...).
+class _GlassRoundButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool active;
+  final bool danger;
+  final VoidCallback? onPressed;
+
+  const _GlassRoundButton({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onPressed,
+    this.danger = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    final accent = danger ? const Color(0xFFEF4444) : RoseColors.violet;
+    return Opacity(
+      opacity: enabled ? 1 : 0.45,
+      child: Semantics(
+        button: true,
+        label: label,
+        child: Tooltip(
+          message: label,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: onPressed,
+                  child: Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: active
+                          ? LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: danger
+                                  ? const [Color(0xFFEF4444), Color(0xFF991B1B)]
+                                  : const [
+                                      RoseColors.violet,
+                                      RoseColors.indigo,
+                                    ],
+                            )
+                          : LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Colors.white.withValues(alpha: 0.10),
+                                Colors.white.withValues(alpha: 0.04),
+                              ],
+                            ),
+                      border: Border.all(
+                        color: active
+                            ? Colors.white.withValues(alpha: 0.35)
+                            : Colors.white.withValues(alpha: 0.12),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: active
+                              ? accent.withValues(alpha: 0.45)
+                              : Colors.black.withValues(alpha: 0.25),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Icon(icon, color: Colors.white, size: 24),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: active
+                      ? RoseColors.textPrimary
+                      : RoseColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Glass feature card: gradient icon tile, title + badges, subtitle, chevron.
+class _FeatureCard extends StatelessWidget {
+  final IconData icon;
+  final List<Color> gradient;
+  final String title;
+  final String subtitle;
+  final List<Widget> badges;
+  final Color? accentBorder;
+  final VoidCallback onTap;
+
+  const _FeatureCard({
+    required this.icon,
+    required this.gradient,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.badges = const [],
+    this.accentBorder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: onTap,
+        child: GlassSurface(
+          radius: 22,
+          borderColor: accentBorder,
+          padding: const EdgeInsets.all(15),
+          child: Row(
+            children: [
+              GlassIconTile(icon: icon, gradient: gradient),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: RoseColors.textPrimary,
+                          ),
+                        ),
+                        ...badges,
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        height: 1.35,
+                        color: RoseColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: RoseColors.textMuted,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

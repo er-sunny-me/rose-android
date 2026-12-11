@@ -255,3 +255,17 @@ Connect your phone via USB with **USB Debugging** enabled and run:
 ```
 
 Then unplug USB and tap **Connect & Authorize** in the in-app **Permissions** tab.
+
+## Glass UI (Update 10)
+
+Premium glass redesign, text + voice first: deep navy/indigo base with
+rose/cyan aurora glow, minimal top bar, glowing breathing orb
+(cyan-to-rose, amber offline) with a greeting, and a floating glass
+composer (+ / mic / voice button). Home has no cards, chips or bottom
+nav — every feature lives in the "+" glass sheet, and the chat transcript
+replaces the greeting once a conversation starts. All UI text is English;
+Rose still understands and speaks Hinglish, and the offline Hinglish
+parser is unchanged. The yellow overflow stripes are gone on small
+screens, large fonts and with the keyboard open (covered by a widget
+regression test). Blur is used only on floating surfaces so scrolling
+stays smooth on low-end phones. No behaviour or safety changes.

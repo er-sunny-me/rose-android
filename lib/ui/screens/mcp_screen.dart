@@ -9,8 +9,8 @@ import '../../state/agent_controller.dart';
 /// MCP (Update 5): "PC wala AI mere phone ko control kar raha hai."
 ///
 /// Two directions:
-/// - Rose bahar ke tools use kare (external MCP servers, confirm-first)
-/// - PC se Rose ko control karo (LAN MCP server, OFF by default, token +
+/// - Rose uses external tools (external MCP servers, confirm-first)
+/// - Control Rose from your PC (LAN MCP server, OFF by default, token +
 ///   on-phone confirm card, auto-off)
 class McpScreen extends StatefulWidget {
   final AgentController controller;
@@ -33,7 +33,7 @@ class _McpScreenState extends State<McpScreen> {
 
   Future<void> _copy(String text, String label) async {
     await Clipboard.setData(ClipboardData(text: text));
-    _snack('$label copy ho gaya.');
+    _snack('$label copied.');
   }
 
   Future<void> _addOrEditServer([McpServerConfig? existing]) async {
@@ -43,9 +43,7 @@ class _McpScreenState extends State<McpScreen> {
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(
-          existing == null ? 'MCP server add karo' : 'MCP server edit karo',
-        ),
+        title: Text(existing == null ? 'Add MCP server' : 'Edit MCP server'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -53,7 +51,7 @@ class _McpScreenState extends State<McpScreen> {
               TextField(
                 controller: nameCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'Naam (jaise: Mera PC)',
+                  labelText: 'Name (e.g. My PC)',
                 ),
               ),
               TextField(
@@ -62,15 +60,15 @@ class _McpScreenState extends State<McpScreen> {
                 decoration: const InputDecoration(
                   labelText: 'URL',
                   hintText: 'http://192.168.1.10:8765/mcp',
-                  helperText: 'HTTP sirf ghar ke LAN par; bahar ke liye HTTPS.',
+                  helperText: 'HTTP only on your home LAN; use HTTPS for anything outside.',
                 ),
               ),
               TextField(
                 controller: tokenCtrl,
                 obscureText: true,
                 decoration: const InputDecoration(
-                  labelText: 'Bearer token (agar server maangta hai)',
-                  helperText: 'Token phone ke secure store me rahega.',
+                  labelText: 'Bearer token (if the server requires one)',
+                  helperText: 'The token stays in the phone\'s secure store.',
                 ),
               ),
             ],
@@ -83,7 +81,7 @@ class _McpScreenState extends State<McpScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save karo'),
+            child: const Text('Save'),
           ),
         ],
       ),
@@ -92,7 +90,7 @@ class _McpScreenState extends State<McpScreen> {
     final name = nameCtrl.text.trim();
     final url = urlCtrl.text.trim();
     if (name.isEmpty || url.isEmpty) {
-      _snack('Naam aur URL dono chahiye.');
+      _snack('Both name and URL are required.');
       return;
     }
     final config =
@@ -100,7 +98,7 @@ class _McpScreenState extends State<McpScreen> {
                 McpServerConfig(id: c.newMcpServerId(), name: name, url: url))
             .copyWith(name: name, url: url, token: tokenCtrl.text.trim());
     await c.saveMcpServer(config);
-    _snack('Server save ho gaya — ab "Test karo" dabao.');
+    _snack('Server saved — now tap "Test".');
   }
 
   Future<void> _runTool(McpServerConfig config, McpRemoteTool tool) async {
@@ -125,7 +123,7 @@ class _McpScreenState extends State<McpScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Trusted nahi hai to pehle confirm card aayega.',
+              'If it is not trusted, a confirm card appears first.',
               style: TextStyle(fontSize: 12),
             ),
           ],
@@ -137,7 +135,7 @@ class _McpScreenState extends State<McpScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Tool chalao'),
+            child: const Text('Run tool'),
           ),
         ],
       ),
@@ -151,7 +149,7 @@ class _McpScreenState extends State<McpScreen> {
       if (decoded is! Map) throw const FormatException('object chahiye');
       args = Map<String, dynamic>.from(decoded);
     } catch (_) {
-      _snack('Arguments sahi JSON object nahi hai.');
+      _snack('Arguments are not a valid JSON object.');
       return;
     }
     setState(() => _busy = true);
@@ -161,12 +159,12 @@ class _McpScreenState extends State<McpScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('${tool.name} ka result'),
+        title: Text('${tool.name} result'),
         content: SingleChildScrollView(child: SelectableText(result)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Band karo'),
+            child: const Text('Close'),
           ),
         ],
       ),
@@ -211,23 +209,23 @@ class _McpScreenState extends State<McpScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
               const Text(
-                'MCP se Rose bahar ke tools use kar sakti hai, aur PC wala '
-                'AI Rose ko phone par kaam bol sakta hai — dono taraf '
-                'safety confirm ke saath.',
+                'With MCP, Rose can use external tools, and an AI on your PC '
+                'can ask Rose to do things on your phone — with a safety '
+                'confirmation in both directions.',
                 style: TextStyle(fontSize: 13),
               ),
 
               _sectionTitle(
-                'Rose bahar ke tools use kare',
+                'Rose uses external tools',
                 Icons.output_rounded,
                 const Color(0xFF38BDF8),
               ),
               if (c.mcpServers.isEmpty)
                 _card(
                   const Text(
-                    'Abhi koi MCP server nahi hai. PC ya server par MCP '
-                    'server chalao, phir yahan uska URL add karo. Rose '
-                    'voice se bhi tool chala degi — confirm card ke baad.',
+                    'No MCP servers yet. Run an MCP server on your PC or a server, '
+                    'then add its URL here. Rose can run tools by voice too — '
+                    'after a confirm card.',
                   ),
                 ),
               for (final config in c.mcpServers) ...[
@@ -285,7 +283,7 @@ class _McpScreenState extends State<McpScreen> {
                                     }
                                   },
                             icon: const Icon(Icons.wifi_tethering_rounded),
-                            label: const Text('Test karo'),
+                            label: const Text('Test'),
                           ),
                           OutlinedButton.icon(
                             onPressed: () => _addOrEditServer(config),
@@ -295,7 +293,7 @@ class _McpScreenState extends State<McpScreen> {
                           OutlinedButton.icon(
                             onPressed: () async {
                               await c.deleteMcpServer(config.id);
-                              _snack('"${config.name}" hata diya.');
+                              _snack('"${config.name}" removed.');
                             },
                             icon: const Icon(Icons.delete_outline_rounded),
                             label: const Text('Delete'),
@@ -305,7 +303,7 @@ class _McpScreenState extends State<McpScreen> {
                       if ((c.mcpToolsCache[config.id] ?? []).isNotEmpty) ...[
                         const Divider(height: 24),
                         const Text(
-                          'Tools (trusted = bina confirm card chalega)',
+                          'Tools (trusted = runs without a confirm card)',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
@@ -317,7 +315,7 @@ class _McpScreenState extends State<McpScreen> {
                             title: Text(tool.name),
                             subtitle: Text(
                               tool.description.isEmpty
-                                  ? 'Description nahi hai'
+                                  ? 'No description'
                                   : tool.description,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
@@ -328,8 +326,8 @@ class _McpScreenState extends State<McpScreen> {
                                 IconButton(
                                   tooltip:
                                       config.disabledTools.contains(tool.name)
-                                      ? 'Tool on karo'
-                                      : 'Tool band karo',
+                                      ? 'Enable tool'
+                                      : 'Disable tool',
                                   icon: Icon(
                                     config.disabledTools.contains(tool.name)
                                         ? Icons.block_rounded
@@ -359,7 +357,7 @@ class _McpScreenState extends State<McpScreen> {
                                         ),
                                 ),
                                 IconButton(
-                                  tooltip: 'Tool chalao',
+                                  tooltip: 'Run tool',
                                   icon: const Icon(Icons.play_arrow_rounded),
                                   onPressed:
                                       _busy ||
@@ -381,11 +379,11 @@ class _McpScreenState extends State<McpScreen> {
               FilledButton.icon(
                 onPressed: () => _addOrEditServer(),
                 icon: const Icon(Icons.add_rounded),
-                label: const Text('MCP server add karo'),
+                label: const Text('Add MCP server'),
               ),
 
               _sectionTitle(
-                'PC se Rose ko control karo',
+                'Control Rose from your PC',
                 Icons.phone_android_rounded,
                 const Color(0xFFA78BFA),
               ),
@@ -398,8 +396,8 @@ class _McpScreenState extends State<McpScreen> {
                         Expanded(
                           child: Text(
                             running
-                                ? 'Server ON hai'
-                                : 'Server OFF hai (default)',
+                                ? 'Server is on'
+                                : 'Server is off (default)',
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -417,7 +415,7 @@ class _McpScreenState extends State<McpScreen> {
                                     _snack(msg);
                                   } else {
                                     await c.stopMcpServer();
-                                    _snack('MCP server band ho gaya.');
+                                    _snack('MCP server turned off.');
                                   }
                                   if (mounted) {
                                     setState(() => _busy = false);
@@ -427,10 +425,10 @@ class _McpScreenState extends State<McpScreen> {
                       ],
                     ),
                     const Text(
-                      'Sirf ghar ke Wi-Fi (LAN) se, token ke saath. Brief, '
-                      'battery, macros seedha milenge; macro chalana, '
-                      'bulwana ya app kholna ho to phone par confirm card '
-                      'aayega. Shell/tap/type/payment tools hai hi nahi.',
+                      'Only from your home Wi-Fi (LAN), with a token. Brief, '
+                      'battery and macros are available directly; running a macro, '
+                      'speaking, or opening an app needs a confirm card on the phone. '
+                      'There are no shell/tap/type/payment tools at all.',
                       style: TextStyle(fontSize: 12.5),
                     ),
                     const SizedBox(height: 10),
@@ -443,7 +441,7 @@ class _McpScreenState extends State<McpScreen> {
                     ),
                     if (running && c.mcpServerAutoOffAt != null)
                       Text(
-                        'Auto-off: ${c.mcpServerAutoOffAt!.hour.toString().padLeft(2, '0')}:${c.mcpServerAutoOffAt!.minute.toString().padLeft(2, '0')} baje',
+                        'Auto-off: ${c.mcpServerAutoOffAt!.hour.toString().padLeft(2, '0')}:${c.mcpServerAutoOffAt!.minute.toString().padLeft(2, '0')}',
                         style: const TextStyle(fontSize: 12.5),
                       ),
                     const SizedBox(height: 8),
@@ -454,12 +452,12 @@ class _McpScreenState extends State<McpScreen> {
                             _tokenRevealed &&
                                     c.mcpServerTokenForReveal.isNotEmpty
                                 ? 'Token: ${c.mcpServerTokenForReveal}'
-                                : 'Token: •••••••• (chhupa hai)',
+                                : 'Token: •••••••• (hidden)',
                             style: const TextStyle(fontSize: 12.5),
                           ),
                         ),
                         IconButton(
-                          tooltip: _tokenRevealed ? 'Chhupao' : 'Dikhao',
+                          tooltip: _tokenRevealed ? 'Hide' : 'Show',
                           icon: Icon(
                             _tokenRevealed
                                 ? Icons.visibility_off_rounded
@@ -471,7 +469,7 @@ class _McpScreenState extends State<McpScreen> {
                           },
                         ),
                         IconButton(
-                          tooltip: 'Token copy karo',
+                          tooltip: 'Copy token',
                           icon: const Icon(Icons.copy_rounded),
                           onPressed: () async {
                             final token = await c.ensureMcpServerToken();
@@ -479,12 +477,12 @@ class _McpScreenState extends State<McpScreen> {
                           },
                         ),
                         IconButton(
-                          tooltip: 'Naya token banao',
+                          tooltip: 'Generate new token',
                           icon: const Icon(Icons.refresh_rounded),
                           onPressed: () async {
                             await c.regenerateMcpServerToken();
                             _snack(
-                              'Naya token ban gaya — purana ab nahi chalega.',
+                              'New token created — the old one will no longer work.',
                             );
                           },
                         ),
@@ -527,8 +525,8 @@ class _McpScreenState extends State<McpScreen> {
                       ],
                     ),
                     const Text(
-                      'Speak trusted ON ho to PC bina confirm card ke Rose '
-                      'ko bulwa sakta hai. Baaki actions par card hamesha.',
+                      'When Speak trusted is on, your PC can make Rose speak '
+                      'without a confirm card. Other actions always need a card.',
                       style: TextStyle(fontSize: 12),
                     ),
                     const SizedBox(height: 12),
@@ -544,7 +542,7 @@ class _McpScreenState extends State<McpScreen> {
                             );
                           },
                           icon: const Icon(Icons.terminal_rounded),
-                          label: const Text('curl copy karo'),
+                          label: const Text('Copy curl example'),
                         ),
                         OutlinedButton.icon(
                           onPressed: () async {
@@ -555,17 +553,17 @@ class _McpScreenState extends State<McpScreen> {
                             );
                           },
                           icon: const Icon(Icons.settings_applications_rounded),
-                          label: const Text('Desktop config copy'),
+                          label: const Text('Copy desktop config'),
                         ),
                       ],
                     ),
                     const SizedBox(height: 10),
                     const Text(
-                      '⚠️ LAN par plain HTTP hai — token usi Wi-Fi par '
-                      'sniff ho sakta hai. Sirf bharose wale ghar ke Wi-Fi '
-                      'par ON karo, kaam ho jaye to band kar do, aur app '
-                      'khula rakho (background me Android server rok sakta '
-                      'hai).',
+                      '⚠️ Plain HTTP on the LAN — the token can be sniffed on '
+                      'the same Wi-Fi. Only turn it on on a trusted home Wi-Fi, '
+                      'turn it off when you are done, and keep the app open '
+                      '(Android may stop the server in the background).'
+                      '',
                       style: TextStyle(
                         fontSize: 12.5,
                         color: Color(0xFFFBBF24),
@@ -583,8 +581,8 @@ class _McpScreenState extends State<McpScreen> {
               _card(
                 c.mcpLog.isEmpty
                     ? const Text(
-                        'Abhi koi PC request nahi aayi. Server ON karke PC '
-                        'se curl chalao, yahan dikhega.',
+                        'No PC requests yet. Turn the server on and run curl '
+                        'from your PC — it will show up here.',
                       )
                     : Column(
                         children: [

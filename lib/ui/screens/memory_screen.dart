@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../state/agent_controller.dart';
 
 class MemoryScreen extends StatefulWidget {
@@ -35,7 +36,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
               controller: contentCtrl,
               maxLines: 3,
               decoration: const InputDecoration(
-                hintText: 'e.g. Mera office 10 AM ko khulta hai...',
+                hintText: 'e.g. My office opens at 10 AM...',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -46,9 +47,13 @@ class _MemoryScreenState extends State<MemoryScreen> {
                 labelText: 'Category',
                 border: OutlineInputBorder(),
               ),
-              items: const ['fact', 'preference', 'person', 'note', 'routine']
-                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                  .toList(),
+              items: const [
+                'fact',
+                'preference',
+                'person',
+                'note',
+                'routine',
+              ].map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
               onChanged: (v) => category = v ?? 'fact',
             ),
           ],
@@ -104,7 +109,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                   maxLines: 2,
                   decoration: const InputDecoration(
                     labelText: 'Message / Agent Task',
-                    hintText: 'e.g. Paani peene ka time ho gaya',
+                    hintText: "e.g. It's time to drink water",
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -138,8 +143,10 @@ class _MemoryScreenState extends State<MemoryScreen> {
                 ),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Auto-Execute Agent Task',
-                      style: TextStyle(fontSize: 13)),
+                  title: const Text(
+                    'Auto-Execute Agent Task',
+                    style: TextStyle(fontSize: 13),
+                  ),
                   value: autoExec,
                   onChanged: (v) => setLocal(() => autoExec = v ?? false),
                 ),
@@ -172,7 +179,9 @@ class _MemoryScreenState extends State<MemoryScreen> {
       );
       if (mounted && res['ok'] != true) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(res['error']?.toString() ?? 'Schedule failed')),
+          SnackBar(
+            content: Text(res['error']?.toString() ?? 'Schedule failed'),
+          ),
         );
       }
     }
@@ -211,19 +220,41 @@ class _MemoryScreenState extends State<MemoryScreen> {
                     border: OutlineInputBorder(),
                   ),
                   items: const [
-                    DropdownMenuItem(value: 'battery_low', child: Text('Battery Below %')),
-                    DropdownMenuItem(value: 'charging_connected', child: Text('Charger Connected')),
-                    DropdownMenuItem(value: 'wifi_disconnected', child: Text('Wi-Fi Disconnected')),
-                    DropdownMenuItem(value: 'wifi_connected', child: Text('Wi-Fi Connected')),
-                    DropdownMenuItem(value: 'bluetooth_connected', child: Text('Bluetooth Device Connected')),
-                    DropdownMenuItem(value: 'app_usage_limit', child: Text('Daily App Usage Limit (app:mins)')),
+                    DropdownMenuItem(
+                      value: 'battery_low',
+                      child: Text('Battery Below %'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'charging_connected',
+                      child: Text('Charger Connected'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'wifi_disconnected',
+                      child: Text('Wi-Fi Disconnected'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'wifi_connected',
+                      child: Text('Wi-Fi Connected'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'bluetooth_connected',
+                      child: Text('Bluetooth Device Connected'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'app_usage_limit',
+                      child: Text('Daily App Usage Limit (app:mins)'),
+                    ),
                   ],
                   onChanged: (v) {
                     setLocal(() {
                       triggerType = v ?? 'battery_low';
                       if (triggerType == 'battery_low') paramCtrl.text = '20';
-                      if (triggerType == 'app_usage_limit') paramCtrl.text = 'instagram:30';
-                      if (triggerType == 'bluetooth_connected') paramCtrl.text = '';
+                      if (triggerType == 'app_usage_limit') {
+                        paramCtrl.text = 'instagram:30';
+                      }
+                      if (triggerType == 'bluetooth_connected') {
+                        paramCtrl.text = '';
+                      }
                       if (triggerType == 'wifi_disconnected' ||
                           triggerType == 'wifi_connected' ||
                           triggerType == 'charging_connected') {
@@ -246,7 +277,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                   maxLines: 2,
                   decoration: const InputDecoration(
                     labelText: 'Action Instruction for Rose',
-                    hintText: 'e.g. Dark mode ON karo aur brightness kam karo',
+                    hintText: 'e.g. Turn on dark mode and lower the brightness',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -269,7 +300,9 @@ class _MemoryScreenState extends State<MemoryScreen> {
 
     if (created == true && instrCtrl.text.trim().isNotEmpty) {
       await widget.controller.createSmartRoutine(
-        title: titleCtrl.text.trim().isEmpty ? triggerType : titleCtrl.text.trim(),
+        title: titleCtrl.text.trim().isEmpty
+            ? triggerType
+            : titleCtrl.text.trim(),
         triggerType: triggerType,
         triggerParam: paramCtrl.text.trim(),
         instruction: instrCtrl.text.trim(),
@@ -302,7 +335,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
               maxLines: 3,
               decoration: const InputDecoration(
                 labelText: 'Instruction / Steps',
-                hintText: 'Wi-Fi ON karo, ringer vibrate karo, brightness 60% rakho',
+                hintText: 'Turn on Wi-Fi, set ringer to vibrate, keep brightness at 60%',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -348,20 +381,23 @@ class _MemoryScreenState extends State<MemoryScreen> {
                       Text(
                         'Memory & Cron Engine',
                         style: TextStyle(
-                            fontSize: 19, fontWeight: FontWeight.w700),
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       Text(
                         'SQLite vector memory, reminders & automated tasks',
-                        style:
-                            TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF94A3B8),
+                        ),
                       ),
                     ],
                   ),
                 ),
                 IconButton(
-                  onPressed: () => c.refreshMemoryData(
-                    searchQuery: _searchCtrl.text,
-                  ),
+                  onPressed: () =>
+                      c.refreshMemoryData(searchQuery: _searchCtrl.text),
                   icon: const Icon(Icons.refresh_rounded),
                 ),
               ],
@@ -374,20 +410,26 @@ class _MemoryScreenState extends State<MemoryScreen> {
                 ButtonSegment(
                   value: 0,
                   icon: const Icon(Icons.psychology_rounded, size: 15),
-                  label: Text('Memory (${c.memories.length})',
-                      style: const TextStyle(fontSize: 11.5)),
+                  label: Text(
+                    'Memory (${c.memories.length})',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
                 ),
                 ButtonSegment(
                   value: 1,
                   icon: const Icon(Icons.alarm_rounded, size: 15),
-                  label: Text('Cron (${c.cronJobs.length})',
-                      style: const TextStyle(fontSize: 11.5)),
+                  label: Text(
+                    'Cron (${c.cronJobs.length})',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
                 ),
                 ButtonSegment(
                   value: 2,
                   icon: const Icon(Icons.auto_fix_high_rounded, size: 15),
-                  label: Text('Routines (${c.routines.length})',
-                      style: const TextStyle(fontSize: 11.5)),
+                  label: Text(
+                    'Routines (${c.routines.length})',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
                 ),
               ],
               selected: {_subTab},
@@ -413,8 +455,9 @@ class _MemoryScreenState extends State<MemoryScreen> {
                         ),
                         suffixIcon: IconButton(
                           icon: const Icon(Icons.search_rounded),
-                          onPressed: () =>
-                              c.refreshMemoryData(searchQuery: _searchCtrl.text),
+                          onPressed: () => c.refreshMemoryData(
+                            searchQuery: _searchCtrl.text,
+                          ),
                         ),
                       ),
                     ),
@@ -432,7 +475,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
               child: c.memories.isEmpty
                   ? const Center(
                       child: Text(
-                        'Koi saved memory nahi hai abhi.\nVoice mein bolein: "Yaad rakhna..." ya + Add dabaein.',
+                        'No saved memories yet.\nSay: "Remember this..." or tap + Add.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Color(0xFF64748B)),
                       ),
@@ -475,8 +518,10 @@ class _MemoryScreenState extends State<MemoryScreen> {
                               ),
                               IconButton(
                                 onPressed: () => c.deleteMemoryItem(id),
-                                icon: const Icon(Icons.delete_outline_rounded,
-                                    color: Color(0xFF94A3B8)),
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: Color(0xFF94A3B8),
+                                ),
                               ),
                             ],
                           ),
@@ -500,7 +545,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
               child: c.cronJobs.isEmpty
                   ? const Center(
                       child: Text(
-                        'Koi reminder ya cron job nahi hai.\nVoice mein bolein: "10 minute baad paani peene ki yaad dilana"',
+                        'No reminders or cron jobs yet.\nSay: "Remind me to drink water in 10 minutes"',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Color(0xFF64748B)),
                       ),
@@ -521,7 +566,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                             border: Border.all(
                               color: enabled
                                   ? const Color(0xFFF59E0B)
-                                      .withValues(alpha: 0.45)
+                                        .withValues(alpha: 0.45)
                                   : const Color(0xFF283548),
                             ),
                           ),
@@ -542,15 +587,17 @@ class _MemoryScreenState extends State<MemoryScreen> {
                                     Text(
                                       j['instruction']?.toString() ?? '',
                                       style: const TextStyle(
-                                          fontSize: 12.5,
-                                          color: Color(0xFFCBD5E1)),
+                                        fontSize: 12.5,
+                                        color: Color(0xFFCBD5E1),
+                                      ),
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
                                       '${j['scheduleType']}: ${j['scheduleValue']} • Next: ${j['nextRunFormatted']}',
                                       style: const TextStyle(
-                                          fontSize: 11,
-                                          color: Color(0xFF94A3B8)),
+                                        fontSize: 11,
+                                        color: Color(0xFF94A3B8),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -561,8 +608,10 @@ class _MemoryScreenState extends State<MemoryScreen> {
                               ),
                               IconButton(
                                 onPressed: () => c.deleteReminder(id),
-                                icon: const Icon(Icons.delete_outline_rounded,
-                                    color: Color(0xFF94A3B8)),
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: Color(0xFF94A3B8),
+                                ),
                               ),
                             ],
                           ),
@@ -611,10 +660,15 @@ class _MemoryScreenState extends State<MemoryScreen> {
                     return Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: InputChip(
-                        avatar: const Icon(Icons.bolt_rounded,
-                            size: 16, color: Color(0xFFFBBF24)),
-                        label: Text(m['title']?.toString() ?? 'Macro',
-                            style: const TextStyle(fontSize: 12)),
+                        avatar: const Icon(
+                          Icons.bolt_rounded,
+                          size: 16,
+                          color: Color(0xFFFBBF24),
+                        ),
+                        label: Text(
+                          m['title']?.toString() ?? 'Macro',
+                          style: const TextStyle(fontSize: 12),
+                        ),
                         onPressed: () => c.runMacro(m),
                         onDeleted: () => c.deleteMacro(id),
                       ),
@@ -629,14 +683,17 @@ class _MemoryScreenState extends State<MemoryScreen> {
                   'Today Screen Time: ${c.appUsage.take(3).map((a) => "${a['appName']} (${a['minutesToday']}m)").join(' • ')}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF38BDF8)),
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: Color(0xFF38BDF8),
+                  ),
                 ),
               ),
             Expanded(
               child: c.routines.isEmpty
                   ? const Center(
                       child: Text(
-                        'Koi event routine nahi hai abhi.\n"Routine" dabakar Battery/Wi-Fi/Bluetooth/App-limit trigger banayein!',
+                        'No event routines yet.\nTap "Routine" to create a Battery/Wi-Fi/Bluetooth/App-limit trigger!',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Color(0xFF64748B)),
                       ),
@@ -657,7 +714,8 @@ class _MemoryScreenState extends State<MemoryScreen> {
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: enabled
-                                  ? const Color(0xFF38BDF8).withValues(alpha: 0.45)
+                                  ? const Color(0xFF38BDF8)
+                                        .withValues(alpha: 0.45)
                                   : const Color(0xFF283548),
                             ),
                           ),
@@ -695,12 +753,15 @@ class _MemoryScreenState extends State<MemoryScreen> {
                               ),
                               Switch(
                                 value: enabled,
-                                onChanged: (val) => c.toggleSmartRoutine(id, val),
+                                onChanged: (val) =>
+                                    c.toggleSmartRoutine(id, val),
                               ),
                               IconButton(
                                 onPressed: () => c.deleteSmartRoutine(id),
-                                icon: const Icon(Icons.delete_outline_rounded,
-                                    color: Color(0xFF94A3B8)),
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: Color(0xFF94A3B8),
+                                ),
                               ),
                             ],
                           ),

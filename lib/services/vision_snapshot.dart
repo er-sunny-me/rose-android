@@ -16,11 +16,11 @@ import 'dart:convert';
 import 'injection_guard.dart';
 
 enum VisionMode {
-  describe('Ye kya hai?'),
-  ocr('Padh kar batao'),
-  translate('Translate karo'),
-  document('Document samjhao'),
-  screen('Screen par kya hai');
+  describe('What is this?'),
+  ocr('Read it aloud'),
+  translate('Translate'),
+  document('Explain document'),
+  screen('What is on screen');
 
   const VisionMode(this.label);
   final String label;
@@ -102,10 +102,10 @@ class VisionPrompts {
 
   /// Warning shown before a document/screenshot leaves the phone.
   static const String sensitiveWarning =
-      'Dhyaan do: photo Gemini ko jayegi sirf is ek jawab ke liye. '
-      'Aadhaar, bank card, OTP ya password frame me ho to pehle hata do '
-      'ya dhak do — Rose jawab me numbers mask kar degi, lekin photo '
-      'bhejna tumhare haath me hai.';
+      'Note: this photo goes to Gemini only for this one answer. '
+      'If an Aadhaar, bank card, OTP or password is in frame, remove '
+      'or cover it first — Rose masks numbers in her answer, but '
+      'sending the photo is your choice.';
 }
 
 /// Cleaned vision result: secrets redacted, injection flagged, and a

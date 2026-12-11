@@ -50,14 +50,14 @@ class _VisionScreenState extends State<VisionScreen> {
     }
     final res = await c.startVisionPreview();
     if (res['ok'] != true) {
-      _snack(res['error']?.toString() ?? 'Camera nahi khula.');
+      _snack(res['error']?.toString() ?? 'Camera did not open.');
     }
   }
 
   Future<void> _capture() async {
     final bytes = await c.captureVisionPhoto();
     if (bytes == null || bytes.isEmpty) {
-      _snack('Photo nahi mili. Camera permission check karo.');
+      _snack('No photo received. Check the camera permission.');
       return;
     }
     setState(() {
@@ -82,7 +82,7 @@ class _VisionScreenState extends State<VisionScreen> {
   Future<void> _analyze() async {
     final photo = _photo;
     if (photo == null) {
-      _snack('Pehle photo kheecho ya gallery se chuno.');
+      _snack('Take a photo first or choose one from the gallery.');
       return;
     }
     setState(() {
@@ -150,23 +150,23 @@ class _VisionScreenState extends State<VisionScreen> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Yaad me save karun?'),
+        title: const Text('Save to memory?'),
         content: Text(entry.resultText),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Nahi'),
+            child: const Text('No'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Save karo'),
+            child: const Text('Save'),
           ),
         ],
       ),
     );
     if (yes == true) {
       await c.saveVisionResultToMemory(entry);
-      _snack('Yaad me save ho gaya.');
+      _snack('Saved to memory.');
     }
   }
 
@@ -174,7 +174,7 @@ class _VisionScreenState extends State<VisionScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Rose ki Aankhein'),
+        title: const Text('Rose Vision'),
         backgroundColor: const Color(0xFF0F1524),
       ),
       body: AnimatedBuilder(
@@ -186,8 +186,8 @@ class _VisionScreenState extends State<VisionScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               const Text(
-                'Camera dikhao, Rose Hinglish me batayegi. Ek photo, '
-                'ek jawab — live stream nahi, photo save bhi nahi hoti.',
+                'Show the camera and Rose will explain it. One photo, '
+                'one answer — no live stream, and the photo is not saved.',
                 style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
               ),
               const SizedBox(height: 12),
@@ -206,7 +206,7 @@ class _VisionScreenState extends State<VisionScreen> {
               const SizedBox(height: 10),
               Row(
                 children: [
-                  const Text('Jawab ki bhasha: '),
+                  const Text('Answer language: '),
                   const SizedBox(width: 8),
                   DropdownButton<VisionLanguage>(
                     value: _language,
@@ -222,8 +222,8 @@ class _VisionScreenState extends State<VisionScreen> {
               TextField(
                 controller: _question,
                 decoration: const InputDecoration(
-                  labelText: 'Khaas sawaal (optional)',
-                  hintText: 'Jaise: kitna paisa likha hai?',
+                  labelText: 'Specific question (optional)',
+                  hintText: 'For example: how much money is written?',
                 ),
               ),
               const SizedBox(height: 12),
@@ -277,8 +277,8 @@ class _VisionScreenState extends State<VisionScreen> {
                               ),
                               SizedBox(height: 8),
                               Text(
-                                'Camera band hai — preview ON karo\n'
-                                'ya gallery se photo chuno',
+                                'Camera is off — turn the preview ON\n'
+                                'or choose a photo from the gallery',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(color: Color(0xFF94A3B8)),
                               ),
@@ -292,7 +292,7 @@ class _VisionScreenState extends State<VisionScreen> {
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                     'Photo ready: ${VisionImageBudget.describe(_photo!)} '
-                    '($_photoSource) — bhejne par sirf yahi jayegi.',
+                    '($_photoSource) — only this photo will be sent.',
                     style: const TextStyle(
                       fontSize: 12,
                       color: Color(0xFF94A3B8),
@@ -311,17 +311,17 @@ class _VisionScreenState extends State<VisionScreen> {
                           ? Icons.videocam_off_rounded
                           : Icons.videocam_rounded,
                     ),
-                    label: Text(previewOn ? 'Preview band' : 'Preview ON'),
+                    label: Text(previewOn ? 'Preview OFF' : 'Preview ON'),
                   ),
                   FilledButton.icon(
                     onPressed: _working ? null : _capture,
                     icon: const Icon(Icons.camera_alt_rounded),
-                    label: const Text('Photo kheecho'),
+                    label: const Text('Take photo'),
                   ),
                   OutlinedButton.icon(
                     onPressed: _working ? null : _pickGallery,
                     icon: const Icon(Icons.photo_library_rounded),
-                    label: const Text('Gallery se'),
+                    label: const Text('From gallery'),
                   ),
                   if (_photo != null)
                     OutlinedButton.icon(
@@ -332,7 +332,7 @@ class _VisionScreenState extends State<VisionScreen> {
                               _result = null;
                             }),
                       icon: const Icon(Icons.delete_outline_rounded),
-                      label: const Text('Photo hatao'),
+                      label: const Text('Remove photo'),
                     ),
                 ],
               ),
@@ -341,7 +341,7 @@ class _VisionScreenState extends State<VisionScreen> {
                 onPressed: _working || _photo == null ? null : _analyze,
                 icon: const Icon(Icons.auto_awesome_rounded),
                 label: Text(
-                  _working ? 'Dekh rahi hoon...' : '${_mode.label} — jawab do',
+                  _working ? 'Looking...' : '${_mode.label} — answer',
                 ),
               ),
               const SizedBox(height: 16),
@@ -352,10 +352,10 @@ class _VisionScreenState extends State<VisionScreen> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Screen ka text offline padhti hoon (free, bina '
-                'screenshot). Sawaal wale box me naam likho to bataungi '
-                'wo screen par kahan hai. Photo chahiye to screenshot '
-                'wala button — wo bhi sirf tumhare dabane par.',
+                'I read screen text offline (free, without a '
+                'screenshot). Type a name in the question box and I will tell you '
+                'where it is on screen. If you need a photo, use the screenshot '
+                'button — that also runs only when you tap it.',
                 style: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
               ),
               const SizedBox(height: 8),
@@ -366,12 +366,12 @@ class _VisionScreenState extends State<VisionScreen> {
                   OutlinedButton.icon(
                     onPressed: _working ? null : _screenText,
                     icon: const Icon(Icons.text_snippet_rounded),
-                    label: const Text('Screen ka text padho (offline)'),
+                    label: const Text('Read screen text (offline)'),
                   ),
                   OutlinedButton.icon(
                     onPressed: _working ? null : _screenPhoto,
                     icon: const Icon(Icons.screenshot_monitor_rounded),
-                    label: const Text('Screen ka photo padho'),
+                    label: const Text('Read screen photo'),
                   ),
                 ],
               ),
@@ -417,7 +417,7 @@ class _VisionScreenState extends State<VisionScreen> {
                           ),
                           SizedBox(width: 8),
                           Text(
-                            'Rose ne dekha',
+                            'What Rose saw',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -430,8 +430,7 @@ class _VisionScreenState extends State<VisionScreen> {
                       if (_result!.redactedSecrets > 0) ...[
                         const SizedBox(height: 6),
                         Text(
-                          '${_result!.redactedSecrets} sensitive number '
-                          'mask kar diye hain.',
+                          'Sensitive numbers masked: ${_result!.redactedSecrets}.',
                           style: const TextStyle(
                             fontSize: 12,
                             color: Color(0xFFF59E0B),
@@ -447,14 +446,14 @@ class _VisionScreenState extends State<VisionScreen> {
                             onPressed: () =>
                                 c.speakOffline(_result!.spokenText),
                             icon: const Icon(Icons.volume_up_rounded),
-                            label: const Text('Sunao'),
+                            label: const Text('Read aloud'),
                           ),
                           OutlinedButton.icon(
                             onPressed: () async {
                               await Clipboard.setData(
                                 ClipboardData(text: _result!.text),
                               );
-                              _snack('Jawab copy ho gaya.');
+                              _snack('Answer copied.');
                             },
                             icon: const Icon(Icons.copy_rounded),
                             label: const Text('Copy'),
@@ -462,7 +461,7 @@ class _VisionScreenState extends State<VisionScreen> {
                           OutlinedButton.icon(
                             onPressed: _saveToMemory,
                             icon: const Icon(Icons.bookmark_add_rounded),
-                            label: const Text('Yaad me save'),
+                            label: const Text('Save to memory'),
                           ),
                           OutlinedButton.icon(
                             onPressed: () async {
@@ -473,7 +472,7 @@ class _VisionScreenState extends State<VisionScreen> {
                               _snack(await c.saveVisionResultToInbox(entry));
                             },
                             icon: const Icon(Icons.send_to_mobile_rounded),
-                            label: const Text('PC inbox me'),
+                            label: const Text('Send to PC inbox'),
                           ),
                         ],
                       ),
@@ -486,7 +485,7 @@ class _VisionScreenState extends State<VisionScreen> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Pichhle jawab (sirf text, photo nahi)',
+                      'Previous answers (text only, no photos)',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -496,13 +495,13 @@ class _VisionScreenState extends State<VisionScreen> {
                   if (c.visionHistory.isNotEmpty)
                     TextButton(
                       onPressed: c.clearVisionHistory,
-                      child: const Text('Sab saaf karo'),
+                      child: const Text('Clear all'),
                     ),
                 ],
               ),
               if (c.visionHistory.isEmpty)
                 const Text(
-                  'Abhi koi vision jawab nahi hai.',
+                  'No vision answers yet.',
                   style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12.5),
                 ),
               for (final entry in c.visionHistory)
@@ -521,7 +520,7 @@ class _VisionScreenState extends State<VisionScreen> {
                   ),
                   trailing: IconButton(
                     icon: const Icon(Icons.delete_outline_rounded),
-                    tooltip: 'Ye jawab hatao',
+                    tooltip: 'Delete this answer',
                     onPressed: () => c.deleteVisionHistoryEntry(entry.id),
                   ),
                   onTap: () => setState(

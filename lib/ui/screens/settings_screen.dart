@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../models/agent_models.dart';
 import '../../services/action_safety.dart';
 import '../../state/agent_controller.dart';
@@ -26,17 +27,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _apiKeyCtrl = TextEditingController(text: widget.controller.settings.apiKey);
-    _customModelCtrl =
-        TextEditingController(text: widget.controller.settings.modelId);
-    _inceptionKeyCtrl =
-        TextEditingController(text: widget.controller.settings.inceptionApiKey);
-    _tavilyKeyCtrl =
-        TextEditingController(text: widget.controller.settings.tavilyApiKey);
-    _pcUrlCtrl =
-        TextEditingController(text: widget.controller.settings.pcBridgeUrl);
-    _pcTokenCtrl =
-        TextEditingController(text: widget.controller.settings.pcBridgeToken);
+    _apiKeyCtrl = TextEditingController(
+      text: widget.controller.settings.apiKey,
+    );
+    _customModelCtrl = TextEditingController(
+      text: widget.controller.settings.modelId,
+    );
+    _inceptionKeyCtrl = TextEditingController(
+      text: widget.controller.settings.inceptionApiKey,
+    );
+    _tavilyKeyCtrl = TextEditingController(
+      text: widget.controller.settings.tavilyApiKey,
+    );
+    _pcUrlCtrl = TextEditingController(
+      text: widget.controller.settings.pcBridgeUrl,
+    );
+    _pcTokenCtrl = TextEditingController(
+      text: widget.controller.settings.pcBridgeToken,
+    );
   }
 
   @override
@@ -63,29 +71,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     await widget.controller.updateSettings(s);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Settings saved')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Settings saved')));
   }
-
 
   Future<void> _selectSafetyMode(
     AgentController c,
     AgentSettings s,
     SafetyMode mode,
   ) async {
-    if (mode == SafetyMode.fullAccess && s.safetyMode != SafetyMode.fullAccess) {
+    if (mode == SafetyMode.fullAccess &&
+        s.safetyMode != SafetyMode.fullAccess) {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           backgroundColor: const Color(0xFF131A2B),
-          title: const Text('Full Access ON karein?'),
+          title: const Text('Turn on Full Access?'),
           content: const Text(
-            'Full Access me Rose bina confirm card ke message bhejegi, '
-            'call karegi, delete karegi aur settings badlegi.\n\n'
-            'Phir bhi ye hamesha ON rahenge: payment/OTP block, banking '
-            'apps par biometric gate, prompt-injection guard aur action log.\n\n'
-            'Galti se kuch ho jaye to zimmedari aapki hogi. Pakka?',
+            'In Full Access, Rose will send messages, '
+            'make calls, delete things and change settings without a confirm card.\n\n'
+            'These will still always stay ON: payment/OTP block, biometric '
+            'gate on banking apps, prompt-injection guard and action log.\n\n'
+            'If something goes wrong by mistake, the responsibility is yours. Are you sure?',
             style: TextStyle(height: 1.4),
           ),
           actions: [
@@ -95,7 +102,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Haan, Full Access do'),
+              child: const Text('Yes, give Full Access'),
             ),
           ],
         ),
@@ -114,8 +121,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           leading: Icon(Icons.shield_rounded, color: Color(0xFF38BDF8)),
           title: Text('Safety Mode'),
           subtitle: Text(
-            'Rose kitna poochhkar kaam kare, ye aap decide karo. '
-            'Payment/OTP block, biometric gate aur injection guard har mode me ON hain.',
+            'You decide how much Rose asks before acting. '
+            'Payment/OTP block, biometric gate and injection guard are ON in every mode.',
             style: TextStyle(fontSize: 12),
           ),
         ),
@@ -138,9 +145,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: () => _selectSafetyMode(c, s, mode),
           ),
         SwitchListTile(
-          title: const Text('Message/call se pehle poochho'),
+          title: const Text('Ask before message/call'),
           subtitle: const Text(
-            'Balanced mode me lagu',
+            'Applies in Balanced mode',
             style: TextStyle(fontSize: 12),
           ),
           value: s.confirmSendMessages,
@@ -149,9 +156,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               : null,
         ),
         SwitchListTile(
-          title: const Text('Delete se pehle poochho'),
+          title: const Text('Ask before deleting'),
           subtitle: const Text(
-            'Balanced mode me lagu',
+            'Applies in Balanced mode',
             style: TextStyle(fontSize: 12),
           ),
           value: s.confirmDeleteActions,
@@ -160,21 +167,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
               : null,
         ),
         SwitchListTile(
-          title: const Text('Settings change se pehle poochho'),
+          title: const Text('Ask before changing settings'),
           subtitle: const Text(
-            'Balanced mode me lagu',
+            'Applies in Balanced mode',
             style: TextStyle(fontSize: 12),
           ),
           value: s.confirmSettingsChanges,
           onChanged: balanced
-              ? (v) =>
-                  c.updateSettings(s.copyWith(confirmSettingsChanges: v))
+              ? (v) => c.updateSettings(s.copyWith(confirmSettingsChanges: v))
               : null,
         ),
       ],
     );
   }
-
 
   Widget _buildOfflineHinglishSection(AgentController c, AgentSettings s) {
     return Material(
@@ -187,22 +192,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Column(
         children: [
           const ListTile(
-            leading: Icon(Icons.offline_bolt_rounded,
-                color: Color(0xFF38BDF8)),
+            leading: Icon(Icons.offline_bolt_rounded, color: Color(0xFF38BDF8)),
             title: Text('Offline Hinglish Mode'),
             subtitle: Text(
-              'Internet band ho to Rose on-device Hinglish commands '
-              'chalati hai: torch, alarm, timer, app kholna, battery, '
-              'time, volume, reminder, morning brief. Koi API call nahi. '
-              'Voice ke liye phone par Hindi offline voice pack chahiye; '
-              'type karke hamesha chalta hai.',
+              'When the internet is off, Rose runs on-device Hinglish commands: '
+              'torch, alarm, timer, opening apps, battery, '
+              'time, volume, reminder, morning brief. No API calls. '
+              'Voice needs a Hindi offline voice pack on the phone; '
+              'typing always works.',
               style: TextStyle(fontSize: 12),
             ),
           ),
           SwitchListTile(
             title: const Text('Offline Hinglish ON'),
             subtitle: const Text(
-              'Internet na ho to commands offline parse karo',
+              'Parse commands offline when there is no internet',
               style: TextStyle(fontSize: 12),
             ),
             value: s.offlineHinglishEnabled,
@@ -213,7 +217,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SwitchListTile(
             title: const Text('Force offline (demo)'),
             subtitle: const Text(
-              'Internet hote hue bhi offline mode — video demo ke liye',
+              'Offline mode even with internet — for video demos',
               style: TextStyle(fontSize: 12),
             ),
             value: s.offlineForceMode,
@@ -223,9 +227,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const Divider(height: 1, color: Color(0xFF233044)),
           SwitchListTile(
-            title: const Text('Offline jawab bolo (TTS)'),
+            title: const Text('Speak offline replies (TTS)'),
             subtitle: const Text(
-              'Rose jawab Hindi voice me bolti hai (phone ki TTS voice)',
+              'Rose speaks replies in a Hindi voice (the phone TTS voice)',
               style: TextStyle(fontSize: 12),
             ),
             value: s.offlineTtsEnabled,
@@ -257,16 +261,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             leading: Icon(Icons.wb_sunny_rounded, color: Color(0xFFFBBF24)),
             title: Text('Morning Brief'),
             subtitle: Text(
-              'Subah notifications ka triage karke 30-second Hinglish '
-              'brief: important pehle, creator alerts alag, promo side me. '
-              'OTP/banking details hamesha masked.',
+              'Triages your morning notifications into a 30-second Hinglish '
+              'brief: important first, creator alerts separate, promos aside. '
+              'OTP/banking details are always masked.',
               style: TextStyle(fontSize: 12),
             ),
           ),
           SwitchListTile(
             title: const Text('Morning Brief ON'),
             subtitle: const Text(
-              'Roz set time par brief ready hoga',
+              'Your brief will be ready daily at the set time',
               style: TextStyle(fontSize: 12),
             ),
             value: s.morningBriefEnabled,
@@ -275,15 +279,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const Divider(height: 1, color: Color(0xFF233044)),
           ListTile(
-            leading: const Icon(Icons.alarm_rounded,
-                color: Color(0xFF38BDF8)),
+            leading: const Icon(Icons.alarm_rounded, color: Color(0xFF38BDF8)),
             title: const Text('Brief time'),
             subtitle: Text(
               briefTime.format(context),
               style: const TextStyle(fontSize: 12),
             ),
-            trailing: const Icon(Icons.chevron_right_rounded,
-                color: Color(0xFF64748B)),
+            trailing: const Icon(
+              Icons.chevron_right_rounded,
+              color: Color(0xFF64748B),
+            ),
             onTap: s.morningBriefEnabled
                 ? () async {
                     final picked = await showTimePicker(
@@ -303,8 +308,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SwitchListTile(
             title: const Text('Creator Mode'),
             subtitle: const Text(
-              'YouTube, Fiverr, Gmail, WhatsApp/Instagram alerts ko '
-              'creator alerts me upar rakho',
+              'Keep YouTube, Fiverr, Gmail, WhatsApp/Instagram alerts '
+              'at the top of creator alerts',
               style: TextStyle(fontSize: 12),
             ),
             value: s.morningBriefCreatorMode,
@@ -313,9 +318,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const Divider(height: 1, color: Color(0xFF233044)),
           SwitchListTile(
-            title: const Text('Promo notifications dikhao'),
+            title: const Text('Show promo notifications'),
             subtitle: const Text(
-              'OFF = sale/offer wale brief se bahar, sirf count dikhega',
+              'OFF = sale/offer notifications stay out of the brief; only a count is shown',
               style: TextStyle(fontSize: 12),
             ),
             value: s.morningBriefIncludePromo,
@@ -324,11 +329,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const Divider(height: 1, color: Color(0xFF233044)),
           SwitchListTile(
-            title: const Text('Notification history (24 ghante)'),
+            title: const Text('Notification history (24 hours)'),
             subtitle: const Text(
-              'Brief ke liye notifications phone par hi capped history '
-              'me rakho. 24 ghante me auto-delete, OTP masked. '
-              'OFF karte hi history clear ho jayegi.',
+              'Keep notifications in a capped on-phone history for the brief. '
+              'Auto-deletes in 24 hours, OTP masked. '
+              'Turning OFF clears the history right away.',
               style: TextStyle(fontSize: 12),
             ),
             value: s.notificationHistoryEnabled,
@@ -337,11 +342,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const Divider(height: 1, color: Color(0xFF233044)),
           ListTile(
-            leading: const Icon(Icons.delete_sweep_outlined,
-                color: Color(0xFF94A3B8)),
-            title: const Text('Notification history clear karo'),
+            leading: const Icon(
+              Icons.delete_sweep_outlined,
+              color: Color(0xFF94A3B8),
+            ),
+            title: const Text('Clear notification history'),
             subtitle: const Text(
-              'Saved brief history abhi delete kar do',
+              'Delete the saved brief history now',
               style: TextStyle(fontSize: 12),
             ),
             onTap: () async {
@@ -351,8 +358,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SnackBar(
                   content: Text(
                     ok
-                        ? 'Notification history clear ho gayi'
-                        : 'History clear nahi hui — dobara try karo',
+                        ? 'Notification history cleared'
+                        : 'History could not be cleared — try again',
                   ),
                 ),
               );
@@ -379,7 +386,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Apni Gemini API key, Live model, aur voice behavior configure karein.',
+            'Configure your Gemini API key, Live model and voice behavior.',
             style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
           ),
           const SizedBox(height: 16),
@@ -411,9 +418,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     suffixIcon: IconButton(
-                      icon: Icon(_obscureKey
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined),
+                      icon: Icon(
+                        _obscureKey
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
                       onPressed: () =>
                           setState(() => _obscureKey = !_obscureKey),
                     ),
@@ -445,7 +454,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ? const SizedBox(
                                 width: 16,
                                 height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
                             : const Icon(Icons.cloud_sync_rounded, size: 18),
                         label: const Text('Fetch Live Models'),
@@ -486,10 +497,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   items: models
-                      .map((m) => DropdownMenuItem(
-                            value: m,
-                            child: Text(m, overflow: TextOverflow.ellipsis),
-                          ))
+                      .map(
+                        (m) => DropdownMenuItem(
+                          value: m,
+                          child: Text(m, overflow: TextOverflow.ellipsis),
+                        ),
+                      )
                       .toList(),
                   onChanged: (val) {
                     if (val != null) {
@@ -522,7 +535,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  initialValue: AgentSettings.availableVoices.contains(s.voiceName)
+                  initialValue:
+                      AgentSettings.availableVoices.contains(s.voiceName)
                       ? s.voiceName
                       : AgentSettings.availableVoices.first,
                   decoration: InputDecoration(
@@ -548,7 +562,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  initialValue: AgentSettings.languageModes.contains(s.languageMode)
+                  initialValue:
+                      AgentSettings.languageModes.contains(s.languageMode)
                       ? s.languageMode
                       : AgentSettings.languageModes.first,
                   decoration: InputDecoration(
@@ -586,199 +601,225 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                const Text(
-                  'Inception Labs Mercury (Non-Voice & Background)',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Jab voice zaroori na ho (typed commands & background cron tasks), tab fast Mercury dLLM use hoga.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _inceptionKeyCtrl,
-                  obscureText: _obscureIncKey,
-                  decoration: InputDecoration(
-                    labelText: 'Inception API Key',
-                    hintText: 'inc_...',
-                    filled: true,
-                    fillColor: const Color(0xFF0B0F19),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscureIncKey
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined),
-                      onPressed: () =>
-                          setState(() => _obscureIncKey = !_obscureIncKey),
+                  const Text(
+                    'Inception Labs Mercury (Non-Voice & Background)',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'When voice is not needed (typed commands & background cron tasks), the fast Mercury dLLM will be used.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _inceptionKeyCtrl,
+                    obscureText: _obscureIncKey,
+                    decoration: InputDecoration(
+                      labelText: 'Inception API Key',
+                      hintText: 'inc_...',
+                      filled: true,
+                      fillColor: const Color(0xFF0B0F19),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscureIncKey
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
+                        onPressed: () =>
+                            setState(() => _obscureIncKey = !_obscureIncKey),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: c.availableInceptionModels
-                          .contains(s.inceptionModelId)
-                      ? s.inceptionModelId
-                      : null,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: 'Mercury Model',
-                    filled: true,
-                    fillColor: const Color(0xFF0B0F19),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue:
+                        c.availableInceptionModels.contains(s.inceptionModelId)
+                        ? s.inceptionModelId
+                        : null,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: 'Mercury Model',
+                      filled: true,
+                      fillColor: const Color(0xFF0B0F19),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
+                    items: c.availableInceptionModels
+                        .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        c.updateSettings(s.copyWith(inceptionModelId: val));
+                      }
+                    },
                   ),
-                  items: c.availableInceptionModels
-                      .map((m) => DropdownMenuItem(value: m, child: Text(m)))
-                      .toList(),
-                  onChanged: (val) {
-                    if (val != null) {
-                      c.updateSettings(s.copyWith(inceptionModelId: val));
-                    }
-                  },
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: AgentSettings.reasoningEfforts
-                          .contains(s.mercuryReasoningEffort)
-                      ? s.mercuryReasoningEffort
-                      : 'high',
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: 'Mercury Reasoning Effort',
-                    filled: true,
-                    fillColor: const Color(0xFF0B0F19),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue:
+                        AgentSettings.reasoningEfforts.contains(
+                          s.mercuryReasoningEffort,
+                        )
+                        ? s.mercuryReasoningEffort
+                        : 'high',
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: 'Mercury Reasoning Effort',
+                      filled: true,
+                      fillColor: const Color(0xFF0B0F19),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
-                  ),
-                  items: AgentSettings.reasoningEfforts
-                      .map((e) => DropdownMenuItem(
+                    items: AgentSettings.reasoningEfforts
+                        .map(
+                          (e) => DropdownMenuItem(
                             value: e,
-                            child: Text(e == 'high'
-                                ? 'high (Best for Deep Research & Heavy Tasks)'
-                                : e),
-                          ))
-                      .toList(),
-                  onChanged: (val) {
-                    if (val != null) {
-                      c.updateSettings(s.copyWith(mercuryReasoningEffort: val));
-                    }
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _tavilyKeyCtrl,
-                  obscureText: _obscureTavilyKey,
-                  decoration: InputDecoration(
-                    labelText: 'Tavily API Key (Optional - Fallback Free DDG/Gemini)',
-                    hintText: 'tvly-...',
-                    filled: true,
-                    fillColor: const Color(0xFF0B0F19),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscureTavilyKey
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined),
-                      onPressed: () =>
-                          setState(() => _obscureTavilyKey = !_obscureTavilyKey),
-                    ),
+                            child: Text(
+                              e == 'high'
+                                  ? 'high (Best for Deep Research & Heavy Tasks)'
+                                  : e,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        c.updateSettings(
+                          s.copyWith(mercuryReasoningEffort: val),
+                        );
+                      }
+                    },
                   ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: _saveApiKey,
-                        icon: const Icon(Icons.save_rounded, size: 17),
-                        label: const Text('Save'),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _tavilyKeyCtrl,
+                    obscureText: _obscureTavilyKey,
+                    decoration: InputDecoration(
+                      labelText: 'Tavily API Key (Optional - Fallback Free DDG/Gemini)',
+                      hintText: 'tvly-...',
+                      filled: true,
+                      fillColor: const Color(0xFF0B0F19),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscureTavilyKey
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
+                        onPressed: () => setState(
+                          () => _obscureTavilyKey = !_obscureTavilyKey,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: c.isLoadingInceptionModels
-                            ? null
-                            : () async {
-                                await _saveApiKey();
-                                await c.fetchInceptionModels();
-                              },
-                        icon: c.isLoadingInceptionModels
-                            ? const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.cloud_sync_rounded, size: 17),
-                        label: const Text('Fetch Models'),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: _saveApiKey,
+                          icon: const Icon(Icons.save_rounded, size: 17),
+                          label: const Text('Save'),
+                        ),
                       ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: c.isLoadingInceptionModels
+                              ? null
+                              : () async {
+                                  await _saveApiKey();
+                                  await c.fetchInceptionModels();
+                                },
+                          icon: c.isLoadingInceptionModels
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.cloud_sync_rounded, size: 17),
+                          label: const Text('Fetch Models'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Use Mercury for Non-Voice & Cron Tasks',
+                      style: TextStyle(fontSize: 13.5),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Use Mercury for Non-Voice & Cron Tasks',
-                      style: TextStyle(fontSize: 13.5)),
-                  value: s.useInceptionForNonVoice,
-                  onChanged: (v) =>
-                      c.updateSettings(s.copyWith(useInceptionForNonVoice: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Auto-Triage Notifications',
-                      style: TextStyle(fontSize: 13)),
-                  subtitle: const Text(
-                    'Incoming alerts scan karke important details ya saved rules handle karein',
-                    style: TextStyle(fontSize: 11.5),
+                    value: s.useInceptionForNonVoice,
+                    onChanged: (v) => c.updateSettings(
+                      s.copyWith(useInceptionForNonVoice: v),
+                    ),
                   ),
-                  value: s.mercuryAutoNotifications,
-                  onChanged: (v) =>
-                      c.updateSettings(s.copyWith(mercuryAutoNotifications: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Auto-Extract Session Memories',
-                      style: TextStyle(fontSize: 13)),
-                  subtitle: const Text(
-                    'Session end hone par preferences aur facts khud memory mein save karein',
-                    style: TextStyle(fontSize: 11.5),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Auto-Triage Notifications',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                    subtitle: const Text(
+                      'Scan incoming alerts and handle important details or saved rules',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    value: s.mercuryAutoNotifications,
+                    onChanged: (v) => c.updateSettings(
+                      s.copyWith(mercuryAutoNotifications: v),
+                    ),
                   ),
-                  value: s.mercuryAutoMemory,
-                  onChanged: (v) =>
-                      c.updateSettings(s.copyWith(mercuryAutoMemory: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Silent Unlock Queue Execution',
-                      style: TextStyle(fontSize: 13)),
-                  subtitle: const Text(
-                    'Phone unlock par bina mic khole Mercury se queued cron run karein',
-                    style: TextStyle(fontSize: 11.5),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Auto-Extract Session Memories',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                    subtitle: const Text(
+                      'Automatically save preferences and facts to memory when a session ends',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    value: s.mercuryAutoMemory,
+                    onChanged: (v) =>
+                        c.updateSettings(s.copyWith(mercuryAutoMemory: v)),
                   ),
-                  value: s.mercurySilentUnlock,
-                  onChanged: (v) =>
-                      c.updateSettings(s.copyWith(mercurySilentUnlock: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Auto Screen Popup Recovery',
-                      style: TextStyle(fontSize: 13)),
-                  subtitle: const Text(
-                    'Tap/type fail hone par headless Mercury se blocking popups dismiss karein',
-                    style: TextStyle(fontSize: 11.5),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Silent Unlock Queue Execution',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                    subtitle: const Text(
+                      'Run queued cron jobs with Mercury on phone unlock, without opening the mic',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    value: s.mercurySilentUnlock,
+                    onChanged: (v) =>
+                        c.updateSettings(s.copyWith(mercurySilentUnlock: v)),
                   ),
-                  value: s.mercuryPopupRecovery,
-                  onChanged: (v) =>
-                      c.updateSettings(s.copyWith(mercuryPopupRecovery: v)),
-                ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Auto Screen Popup Recovery',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                    subtitle: const Text(
+                      'Dismiss blocking popups with headless Mercury when tap/type fails',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    value: s.mercuryPopupRecovery,
+                    onChanged: (v) =>
+                        c.updateSettings(s.copyWith(mercuryPopupRecovery: v)),
+                  ),
                 ],
               ),
             ),
@@ -807,7 +848,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SwitchListTile(
                   title: const Text('Screen Vision (Screenshots)'),
                   subtitle: const Text(
-                    'Screen frames Gemini Live ko bheje taaki agent UI dekh sake',
+                    'Send screen frames to Gemini Live so the agent can see the UI',
                     style: TextStyle(fontSize: 12),
                   ),
                   value: s.sendScreenshots,
@@ -818,7 +859,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SwitchListTile(
                   title: const Text('Continuous Screen Stream (1.8s)'),
                   subtitle: const Text(
-                    'Haath se scroll karne par bhi har ~1.8s mein screen frame stream karein',
+                    'Stream a screen frame every ~1.8s, even while you scroll manually',
                     style: TextStyle(fontSize: 12),
                   ),
                   value: s.continuousScreenStream,
@@ -829,7 +870,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SwitchListTile(
                   title: const Text('Floating Overlay HUD'),
                   subtitle: const Text(
-                    'Doosre apps mein agent status aur Stop button dikhaye',
+                    'Show agent status and a Stop button in other apps',
                     style: TextStyle(fontSize: 12),
                   ),
                   value: s.showFloatingOverlay,
@@ -840,7 +881,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SwitchListTile(
                   title: const Text('Hands-Free Speakerphone'),
                   subtitle: const Text(
-                    'Loudspeaker + hardware echo cancellation use karein',
+                    'Use loudspeaker + hardware echo cancellation',
                     style: TextStyle(fontSize: 12),
                   ),
                   value: s.speakerphone,
@@ -853,7 +894,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SwitchListTile(
                   title: const Text('Keep Alive in Background'),
                   subtitle: const Text(
-                    'Background standby engine ON rakhein (2s cron checks aur instant wake ke liye)',
+                    'Keep the background standby engine ON (for 2s cron checks and instant wake)',
                     style: TextStyle(fontSize: 12),
                   ),
                   value: s.keepAliveInBackground,
@@ -864,7 +905,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SwitchListTile(
                   title: const Text('Offline Wake Word ("Hey Rose")'),
                   subtitle: const Text(
-                    'ONNX openWakeWord listener ("Hey Rose" bolte hi bina button dabaye Voice start)',
+                    'ONNX openWakeWord listener (say "Hey Rose" to start Voice without pressing a button)',
                     style: TextStyle(fontSize: 12),
                   ),
                   value: s.wakeWordEnabled,
@@ -880,7 +921,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         Text(
                           'Wake Sensitivity Threshold: ${s.wakeWordThreshold.toStringAsFixed(2)}',
                           style: const TextStyle(
-                              fontSize: 11.5, color: Color(0xFF94A3B8)),
+                            fontSize: 11.5,
+                            color: Color(0xFF94A3B8),
+                          ),
                         ),
                         Slider(
                           value: s.wakeWordThreshold.clamp(0.20, 0.85),
@@ -914,12 +957,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
-                              color: (c.permissions.batteryUnrestricted
-                                      ? const Color(0xFF10B981)
-                                      : const Color(0xFFF59E0B))
-                                  .withValues(alpha: 0.16),
+                              color:
+                                  (c.permissions.batteryUnrestricted
+                                          ? const Color(0xFF10B981)
+                                          : const Color(0xFFF59E0B))
+                                      .withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
@@ -939,8 +985,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 4),
                       const Text(
-                        'Screen off hone par Vivo/Android mic aur wake word band na kare, iske liye High Background Power & Autostart allow karein.',
-                        style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                        'Allow High Background Power & Autostart so Vivo/Android does not turn off the mic and wake word when the screen is off.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF94A3B8),
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Row(
@@ -950,8 +999,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               onPressed: () =>
                                   c.openPermissionSettings('high_power'),
                               icon: const Icon(Icons.bolt_rounded, size: 16),
-                              label: const Text('Allow High Power',
-                                  style: TextStyle(fontSize: 12)),
+                              label: const Text(
+                                'Allow High Power',
+                                style: TextStyle(fontSize: 12),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -959,10 +1010,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             child: OutlinedButton.icon(
                               onPressed: () =>
                                   c.openPermissionSettings('autostart'),
-                              icon: const Icon(Icons.restart_alt_rounded,
-                                  size: 16),
-                              label: const Text('Autostart / Battery',
-                                  style: TextStyle(fontSize: 12)),
+                              icon: const Icon(
+                                Icons.restart_alt_rounded,
+                                size: 16,
+                              ),
+                              label: const Text(
+                                'Autostart / Battery',
+                                style: TextStyle(fontSize: 12),
+                              ),
                             ),
                           ),
                         ],
@@ -974,7 +1029,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SwitchListTile(
                   title: const Text('UPI & Banking Biometric Gate'),
                   subtitle: const Text(
-                    'GPay, PhonePe, Paytm, ya banking/UPI tap se pehle Fingerprint/PIN confirm karein',
+                    'Confirm with Fingerprint/PIN before taps in GPay, PhonePe, Paytm or banking/UPI apps',
                     style: TextStyle(fontSize: 12),
                   ),
                   value: s.biometricUpiGate,
@@ -985,7 +1040,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SwitchListTile(
                   title: const Text('Action Timeline Screenshots'),
                   subtitle: const Text(
-                    'Actions tab mein har UI tap ke Before/After mini thumbnails record karein',
+                    'Record Before/After mini thumbnails of every UI tap in the Actions tab',
                     style: TextStyle(fontSize: 12),
                   ),
                   value: s.captureActionTimeline,
@@ -1015,7 +1070,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Same Wi-Fi ya Tailscale par PC Rose Agent ko command bhejne ke liye endpoint configure karein.',
+                  'Configure the endpoint to send commands to the PC Rose Agent over the same Wi-Fi or Tailscale.',
                   style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                 ),
                 const SizedBox(height: 10),
@@ -1072,7 +1127,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             );
                           }
                         },
-                        icon: const Icon(Icons.wifi_tethering_rounded, size: 17),
+                        icon: const Icon(
+                          Icons.wifi_tethering_rounded,
+                          size: 17,
+                        ),
                         label: const Text('Test PC Link'),
                       ),
                     ),

@@ -55,7 +55,7 @@ class _MorningBriefScreenState extends State<MorningBriefScreen> {
                 children: [
                   const Expanded(
                     child: Text(
-                      '☀️ Subah ka brief, 30 second me',
+                      '☀️ Your morning brief, in 30 seconds',
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
@@ -77,8 +77,8 @@ class _MorningBriefScreenState extends State<MorningBriefScreen> {
               ),
               const SizedBox(height: 4),
               const Text(
-                'Important pehle, promo side me. OTP/banking details '
-                'hamesha masked rehte hain.',
+                'Important first, promos set aside. OTP/banking details '
+                'are always masked.',
                 style: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
               ),
               const SizedBox(height: 14),
@@ -101,22 +101,22 @@ class _MorningBriefScreenState extends State<MorningBriefScreen> {
                   icon: Icons.priority_high_rounded,
                   color: const Color(0xFFFBBF24),
                   items: brief.triage.important,
-                  emptyText: 'Koi important notification nahi hai.',
+                  emptyText: 'No important notifications.',
                 ),
                 _section(
                   title: 'Creator alerts',
                   icon: Icons.video_library_rounded,
                   color: const Color(0xFF38BDF8),
                   items: brief.triage.creatorAlerts,
-                  emptyText: 'Creator alerts nahi hain.',
+                  emptyText: 'No creator alerts.',
                 ),
                 _remindersSection(brief),
                 _section(
-                  title: 'Baaki sab',
+                  title: 'Everything else',
                   icon: Icons.inbox_rounded,
                   color: const Color(0xFF94A3B8),
                   items: brief.triage.normal,
-                  emptyText: 'Baaki kuch nahi hai.',
+                  emptyText: 'Nothing else here.',
                 ),
                 if (brief.includePromo)
                   _section(
@@ -124,15 +124,14 @@ class _MorningBriefScreenState extends State<MorningBriefScreen> {
                     icon: Icons.campaign_outlined,
                     color: const Color(0xFF64748B),
                     items: brief.triage.promo,
-                    emptyText: 'Promo notifications nahi hain.',
+                    emptyText: 'No promo notifications.',
                   )
                 else if (brief.triage.promo.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Text(
-                      '${brief.triage.promo.length} promo/spam '
-                      'notifications side me rakhe hain '
-                      '(Settings se dikha sakte ho).',
+                      '${brief.triage.promo.length} promo/spam notifications '
+                      'are set aside (you can show them in Settings).',
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: Color(0xFF64748B),
@@ -153,8 +152,8 @@ class _MorningBriefScreenState extends State<MorningBriefScreen> {
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 24),
           child: Text(
-            'Brief load nahi hua. Refresh dabao, ya Demo data on karke '
-            'sample brief dekho.',
+            'The brief could not be loaded. Tap Refresh, or turn on '
+            'Demo data to see a sample brief.',
             textAlign: TextAlign.center,
             style: TextStyle(color: Color(0xFF94A3B8)),
           ),
@@ -162,7 +161,7 @@ class _MorningBriefScreenState extends State<MorningBriefScreen> {
         FilledButton.icon(
           onPressed: _reload,
           icon: const Icon(Icons.refresh_rounded),
-          label: const Text('Brief banao'),
+          label: const Text('Create brief'),
         ),
       ],
     );
@@ -189,7 +188,7 @@ class _MorningBriefScreenState extends State<MorningBriefScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  brief.isDemo ? 'Demo Morning Brief' : 'Aaj ka Morning Brief',
+                  brief.isDemo ? 'Demo Morning Brief' : "Today's Morning Brief",
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -230,15 +229,15 @@ class _MorningBriefScreenState extends State<MorningBriefScreen> {
                     SnackBar(
                       content: Text(
                         c.isSessionActive
-                            ? 'Rose brief suna rahi hai'
-                            : 'Brief ready hai — orb tap karke voice session '
-                                  'me sun sakte ho',
+                            ? 'Rose is reading your brief'
+                            : 'Your brief is ready — tap the orb to hear '
+                                  'it in a voice session',
                       ),
                     ),
                   );
                 },
                 icon: const Icon(Icons.record_voice_over_rounded, size: 18),
-                label: const Text('Brief sunao'),
+                label: const Text('Read brief aloud'),
               ),
               FilledButton.tonalIcon(
                 onPressed: c.morningBriefLoading ? null : _reload,
@@ -266,7 +265,7 @@ class _MorningBriefScreenState extends State<MorningBriefScreen> {
       spacing: 8,
       runSpacing: 8,
       children: [
-        chip('Kul', t.totalSeen, const Color(0xFF38BDF8)),
+        chip('Total', t.totalSeen, const Color(0xFF38BDF8)),
         chip('Important', t.important.length, const Color(0xFFFBBF24)),
         chip('Creator', t.creatorAlerts.length, const Color(0xFF38BDF8)),
         chip('Normal', t.normal.length, const Color(0xFF94A3B8)),
@@ -296,8 +295,8 @@ class _MorningBriefScreenState extends State<MorningBriefScreen> {
           const SizedBox(width: 10),
           const Expanded(
             child: Text(
-              'Notification access OFF hai, isliye asli notifications '
-              'nahi dikhenge. Permissions me Notification Listener ON karo.',
+              'Notification access is OFF, so real notifications will '
+              'not appear. Turn on Notification Listener in Permissions.',
               style: TextStyle(fontSize: 12.5, color: Color(0xFFFEF3C7)),
             ),
           ),
@@ -377,7 +376,7 @@ class _MorningBriefScreenState extends State<MorningBriefScreen> {
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: Text(
-              'Aaj koi reminder nahi hai.',
+              'No reminders today.',
               style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
             ),
           )

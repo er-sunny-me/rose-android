@@ -77,9 +77,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
 
   void _snack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   List<CredentialMeta> get _filtered {
@@ -135,40 +133,40 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
 
   Future<void> _createVault() async {
     final master = await _passwordDialog(
-      title: 'Master password banao',
+      title: 'Create master password',
       hint: 'Master password (8+ characters)',
-      action: 'Vault banao',
+      action: 'Create vault',
     );
     if (master == null || master.isEmpty) return;
     if (!mounted) return;
     final again = await _passwordDialog(
-      title: 'Phir se wahi password',
+      title: 'Enter the same password again',
       hint: 'Confirm master password',
       action: 'Confirm',
     );
     if (again != master) {
-      _snack('Dono password match nahi hue');
+      _snack('The passwords do not match');
       return;
     }
     final res = await c.vaultCreateUi(master);
     _snack(
       res['ok'] == true
-          ? 'Vault ban gaya. Master password bhool gaye to recovery nahi hai!'
-          : res['error']?.toString() ?? 'Vault nahi bana',
+          ? 'Vault created. If you forget the master password, there is no recovery!'
+          : res['error']?.toString() ?? 'Could not create the vault',
     );
     await _reload();
   }
 
   Future<void> _unlockMaster() async {
     final master = await _passwordDialog(
-      title: 'Vault unlock karo',
+      title: 'Unlock vault',
       hint: 'Master password',
       action: 'Unlock',
     );
     if (master == null || master.isEmpty) return;
     final res = await c.vaultUnlockMasterUi(master);
     if (res['ok'] != true) {
-      _snack(res['error']?.toString() ?? 'Unlock nahi hua');
+      _snack(res['error']?.toString() ?? 'Could not unlock');
     }
     await _reload();
   }
@@ -176,7 +174,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
   Future<void> _unlockBiometric() async {
     final res = await c.vaultUnlockBiometricUi();
     if (res['ok'] != true) {
-      _snack(res['error']?.toString() ?? 'Biometric se nahi khula');
+      _snack(res['error']?.toString() ?? 'Could not unlock with biometrics');
     }
     await _reload();
   }
@@ -202,7 +200,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: Text(
-            existing == null ? 'Login add karo' : '"${existing.title}" badlo',
+            existing == null ? 'Add login' : 'Edit "${existing.title}"',
           ),
           content: SingleChildScrollView(
             child: Column(
@@ -234,7 +232,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
                   decoration: InputDecoration(
                     labelText: existing == null
                         ? 'Password'
-                        : 'Naya password (khaali = purana rahega)',
+                        : 'New password (leave blank to keep the current one)',
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
                       icon: Icon(
@@ -251,7 +249,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
-                      'Mazbooti: ${PasswordGenerator.strengthLabel(strength)}',
+                      'Strength: ${PasswordGenerator.strengthLabel(strength)}',
                       style: const TextStyle(fontSize: 12),
                     ),
                   ),
@@ -268,7 +266,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
                         );
                       },
                       icon: const Icon(Icons.casino_rounded, size: 16),
-                      label: const Text('Mazboot banao'),
+                      label: const Text('Generate strong'),
                     ),
                     OutlinedButton.icon(
                       onPressed: () {
@@ -281,8 +279,11 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
                           ),
                         );
                       },
-                      icon: const Icon(Icons.record_voice_over_rounded, size: 16),
-                      label: const Text('Yaad rakhne wala'),
+                      icon: const Icon(
+                        Icons.record_voice_over_rounded,
+                        size: 16,
+                      ),
+                      label: const Text('Easy to remember'),
                     ),
                   ],
                 ),
@@ -291,8 +292,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
                   controller: packagesCtrl,
                   decoration: const InputDecoration(
                     labelText: 'App package (com.google.android.youtube)',
-                    helperText:
-                        'Rose sirf isi app me bharegi — phishing protection',
+                    helperText: 'Rose will only fill it in this app — phishing protection',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -301,7 +301,8 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
                   controller: domainsCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Website domain (youtube.com)',
-                    helperText: 'Browser me sirf isi domain par bharegi',
+                    helperText:
+                        'In the browser, Rose will only fill it on this domain',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -311,7 +312,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
                   obscureText: true,
                   decoration: InputDecoration(
                     labelText: existing?.hasTotp == true
-                        ? 'Authenticator (TOTP) secret — khaali = purana'
+                        ? 'Authenticator (TOTP) secret — leave blank to keep the current one'
                         : 'Authenticator (TOTP) secret (optional)',
                     border: const OutlineInputBorder(),
                   ),
@@ -320,15 +321,15 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
                 TextField(
                   controller: notesCtrl,
                   decoration: const InputDecoration(
-                    labelText: 'Note (password yahan mat likho)',
+                    labelText: 'Note (do not write the password here)',
                     border: OutlineInputBorder(),
                   ),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Trusted app — bina confirm bharo'),
+                  title: const Text('Trusted app — fill without confirmation'),
                   subtitle: const Text(
-                    'Sirf jab vault unlocked ho. Dhyaan se on karo',
+                    'Only while the vault is unlocked. Turn this on carefully',
                   ),
                   value: trusted,
                   onChanged: (v) => setLocal(() => trusted = v),
@@ -343,7 +344,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Save karo'),
+              child: const Text('Save'),
             ),
           ],
         ),
@@ -351,11 +352,8 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
     );
     if (saved != true) return;
 
-    List<String> splitList(String raw) => raw
-        .split(',')
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
+    List<String> splitList(String raw) =>
+        raw.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
     final res = await c.vaultUpsertUi({
       if (existing != null) 'id': existing.id,
       'title': titleCtrl.text.trim(),
@@ -369,8 +367,8 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
     });
     _snack(
       res['ok'] == true
-          ? 'Save ho gaya. Rose ko password kabhi dikhega nahi'
-          : res['error']?.toString() ?? 'Save nahi hua',
+          ? 'Saved. Rose will never see the password'
+          : res['error']?.toString() ?? 'Could not save',
     );
     await _reload();
   }
@@ -379,7 +377,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
     final res = await c.vaultRevealForUi(entry.id);
     if (!mounted) return;
     if (res['ok'] != true) {
-      _snack(res['error']?.toString() ?? 'Password nahi dikha');
+      _snack(res['error']?.toString() ?? 'Could not show the password');
       return;
     }
     final password = res['password']?.toString() ?? '';
@@ -399,7 +397,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
             }
           });
           return AlertDialog(
-            title: Text('"${entry.title}" ka password'),
+            title: Text('Password for "${entry.title}"'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -413,7 +411,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '$secondsLeft second me apne aap chhup jayega',
+                  'Will hide automatically in $secondsLeft seconds',
                   style: const TextStyle(fontSize: 12),
                 ),
               ],
@@ -421,7 +419,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
             actions: [
               FilledButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Chhupao'),
+                child: const Text('Hide'),
               ),
             ],
           );
@@ -435,8 +433,8 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
     final res = await c.vaultCopyFieldUi(entry.id, field);
     _snack(
       res['ok'] == true
-          ? 'Copy ho gaya — 30 second me clipboard saaf ho jayega'
-          : res['error']?.toString() ?? 'Copy nahi hua',
+          ? 'Copied — the clipboard will be cleared in 30 seconds'
+          : res['error']?.toString() ?? 'Could not copy',
     );
   }
 
@@ -444,12 +442,12 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('"${entry.title}" delete karun?'),
-        content: const Text('Ye login hamesha ke liye chala jayega.'),
+        title: Text('Delete "${entry.title}"?'),
+        content: const Text('This login will be permanently deleted.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Nahi'),
+            child: const Text('No'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
@@ -472,7 +470,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
       builder: (ctx) => AlertDialog(
         title: const Text('Password health'),
         content: issues.isEmpty
-            ? const Text('Sab theek hai — koi kamzor ya duplicate password nahi.')
+            ? const Text('All good — no weak or duplicate passwords.')
             : Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -504,7 +502,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
     final res = await c.vaultExportUi(password);
     if (!mounted) return;
     if (res['ok'] != true) {
-      _snack(res['error']?.toString() ?? 'Export nahi hua');
+      _snack(res['error']?.toString() ?? 'Export failed');
       return;
     }
     final envelope = res['envelope']?.toString() ?? '';
@@ -513,24 +511,21 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
       builder: (ctx) => AlertDialog(
         title: const Text('Encrypted vault backup'),
         content: SingleChildScrollView(
-          child: SelectableText(
-            envelope,
-            style: const TextStyle(fontSize: 11),
-          ),
+          child: SelectableText(envelope, style: const TextStyle(fontSize: 11)),
         ),
         actions: [
           OutlinedButton.icon(
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: envelope));
               if (ctx.mounted) Navigator.pop(ctx);
-              _snack('Copy ho gaya — surakshit jagah rakho');
+              _snack('Copied — keep it somewhere safe');
             },
             icon: const Icon(Icons.copy_rounded, size: 16),
-            label: const Text('Copy karo'),
+            label: const Text('Copy'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Band karo'),
+            child: const Text('Close'),
           ),
         ],
       ),
@@ -544,7 +539,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Vault backup lao'),
+          title: const Text('Import vault backup'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -552,14 +547,14 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
                 controller: envelopeCtrl,
                 maxLines: 5,
                 decoration: const InputDecoration(
-                  labelText: 'Encrypted backup text paste karo',
+                  labelText: 'Paste the encrypted backup text',
                   border: OutlineInputBorder(),
                 ),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Purana vault replace karo'),
-                subtitle: const Text('Band = merge (duplicates skip)'),
+                title: const Text('Replace the existing vault'),
+                subtitle: const Text('Off = merge (skip duplicates)'),
                 value: replace,
                 onChanged: (v) => setLocal(() => replace = v),
               ),
@@ -572,7 +567,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Aage badho'),
+              child: const Text('Continue'),
             ),
           ],
         ),
@@ -581,7 +576,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
     if (go != true || !mounted) return;
     final password = await _passwordDialog(
       title: 'Export password',
-      hint: 'Backup ka password',
+      hint: 'Backup password',
       action: 'Import',
     );
     if (password == null || password.isEmpty) return;
@@ -592,8 +587,8 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
     );
     _snack(
       res['ok'] == true
-          ? 'Import ho gaya: ${res['added']} naye, ${res['skipped']} skip'
-          : res['error']?.toString() ?? 'Import nahi hua',
+          ? 'Imported: ${res['added']} new, ${res['skipped']} skipped'
+          : res['error']?.toString() ?? 'Import failed',
     );
     await _reload();
   }
@@ -613,7 +608,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
               onPressed: _health,
             ),
             IconButton(
-              tooltip: 'Vault lock karo',
+              tooltip: 'Lock vault',
               icon: const Icon(Icons.lock_rounded),
               onPressed: () async {
                 await c.vaultLockUi();
@@ -627,7 +622,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
           ? FloatingActionButton.extended(
               onPressed: () => _editEntry(),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Login add karo'),
+              label: const Text('Add login'),
             )
           : null,
       body: _loading
@@ -647,23 +642,23 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
         const Icon(Icons.lock_person_rounded, size: 56),
         const SizedBox(height: 14),
         const Text(
-          'Password locker jo Rose use karegi, dekhegi nahi',
+          'A password locker Rose can use, but never see',
           style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 10),
         const Text(
-          'Apne logins yahan save karo. Jab login screen aaye, bolo '
-          '"password bhar do" — confirm card ke baad Rose seedha field '
-          'me bhar degi. Password Rose ko, model ko, ya chat me kabhi '
-          'dikhega hi nahi.\n\n'
-          'Master password bhool gaye to recovery nahi hai — '
-          'kahin surakshit likh kar rakho.',
+          'Save your logins here. When a login screen appears, say '
+          '"fill my password" — after the confirm card, Rose fills it directly into the field. '
+          'The password is never shown to Rose, the model, or in chat.'
+          '\n\n'
+          'If you forget the master password, there is no recovery — '
+          'write it down and keep it somewhere safe.',
         ),
         const SizedBox(height: 18),
         FilledButton.icon(
           onPressed: _createVault,
           icon: const Icon(Icons.key_rounded),
-          label: const Text('Master password set karo'),
+          label: const Text('Set master password'),
         ),
       ],
     );
@@ -676,27 +671,27 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
         const Icon(Icons.lock_rounded, size: 56),
         const SizedBox(height: 14),
         const Text(
-          'Locker band hai',
+          'Locker is locked',
           style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 8),
         Text(
-          '${c.vaultEntryCount} logins saved hain. Unlock karne ke baad '
-          'Rose $_autoLockMinutes minute tak login bhar sakti hai, '
-          'phir apne aap lock ho jayega.',
+          '${c.vaultEntryCount} logins saved. After unlocking, '
+          'Rose can fill logins for $_autoLockMinutes minutes, '
+          'then it locks automatically.',
         ),
         const SizedBox(height: 18),
         if (_biometricEnabled)
           FilledButton.icon(
             onPressed: _unlockBiometric,
             icon: const Icon(Icons.fingerprint_rounded),
-            label: const Text('Biometric se unlock karo'),
+            label: const Text('Unlock with biometrics'),
           ),
         const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: _unlockMaster,
           icon: const Icon(Icons.key_rounded),
-          label: const Text('Master password se unlock karo'),
+          label: const Text('Unlock with master password'),
         ),
       ],
     );
@@ -714,8 +709,8 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
-            'Unlocked — $_autoLockMinutes minute me auto-lock. '
-            'Login screen par bolo "password bhar do".',
+            'Unlocked — auto-locks in $_autoLockMinutes minutes. '
+            'On a login screen, say "fill my password".',
             style: const TextStyle(fontSize: 13),
           ),
         ),
@@ -724,7 +719,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
           controller: _searchCtrl,
           onChanged: (v) => setState(() => _query = v),
           decoration: const InputDecoration(
-            hintText: 'Login dhundho...',
+            hintText: 'Search logins...',
             prefixIcon: Icon(Icons.search_rounded),
             border: OutlineInputBorder(),
           ),
@@ -734,9 +729,9 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 28),
             child: Text(
-              'Abhi koi login saved nahi hai. Neeche "Login add karo" '
-              'dabao, app package ya website domain zaroor daalo taaki '
-              'Rose sahi jagah hi bhare.',
+              'No logins saved yet. Tap "Add login" below, and '
+              'make sure to add an app package or website domain so '
+              'Rose only fills it in the right place.',
               textAlign: TextAlign.center,
             ),
           ),
@@ -774,23 +769,23 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
                   }
                 },
                 itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'edit', child: Text('Badlo')),
+                  const PopupMenuItem(value: 'edit', child: Text('Edit')),
                   const PopupMenuItem(
                     value: 'reveal',
-                    child: Text('Password dekho (biometric)'),
+                    child: Text('View password (biometric)'),
                   ),
                   const PopupMenuItem(
                     value: 'copyUser',
-                    child: Text('Username copy karo'),
+                    child: Text('Copy username'),
                   ),
                   const PopupMenuItem(
                     value: 'copyPass',
-                    child: Text('Password copy karo (biometric)'),
+                    child: Text('Copy password (biometric)'),
                   ),
                   if (entry.hasTotp)
                     const PopupMenuItem(
                       value: 'copyTotp',
-                      child: Text('Authenticator code copy karo'),
+                      child: Text('Copy authenticator code'),
                     ),
                   const PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ],
@@ -806,7 +801,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Biometric unlock'),
-          subtitle: const Text('Fingerprint/face se locker kholo'),
+          subtitle: const Text('Open the locker with fingerprint/face'),
           value: _biometricEnabled,
           onChanged: (v) async {
             final res = v
@@ -815,7 +810,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
             _snack(
               res['ok'] == true
                   ? (v ? 'Biometric unlock on' : 'Biometric unlock off')
-                  : res['error']?.toString() ?? 'Nahi hua',
+                  : res['error']?.toString() ?? 'That did not work',
             );
             await _reload();
           },
@@ -823,7 +818,7 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Auto-lock'),
-          subtitle: Text('$_autoLockMinutes minute baad apne aap band'),
+          subtitle: Text('Locks automatically after $_autoLockMinutes minutes'),
           trailing: DropdownButton<int>(
             value: _autoLockMinutes,
             items: const [1, 2, 5, 10, 30]
@@ -847,14 +842,14 @@ class _CredentialLockerScreenState extends State<CredentialLockerScreen>
             OutlinedButton.icon(
               onPressed: _import,
               icon: const Icon(Icons.download_rounded, size: 16),
-              label: const Text('Backup lao'),
+              label: const Text('Import backup'),
             ),
           ],
         ),
         const SizedBox(height: 10),
         const Text(
-          'Vault memory backup me shamil nahi hota — iska alag '
-          'encrypted export hai. MCP/PC se locker kabhi access nahi hota.',
+          'The vault is not included in the memory backup — it has its own '
+          'encrypted export. The locker is never accessible via MCP/PC.',
           style: TextStyle(fontSize: 12),
         ),
       ],

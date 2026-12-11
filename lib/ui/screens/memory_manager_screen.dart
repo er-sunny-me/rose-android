@@ -80,7 +80,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: const Color(0xFF131A2B),
-          title: const Text('Rose, yaad rakho…'),
+          title: const Text('Rose, remember this…'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -89,7 +89,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                 maxLines: 3,
                 autofocus: true,
                 decoration: const InputDecoration(
-                  hintText: 'e.g. Mera office 10 baje khulta hai',
+                  hintText: 'e.g. My office opens at 10 AM',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -113,10 +113,10 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                   border: OutlineInputBorder(),
                 ),
                 items: const [
-                  DropdownMenuItem(value: 0, child: Text('Kabhi nahi')),
-                  DropdownMenuItem(value: 7, child: Text('7 din')),
-                  DropdownMenuItem(value: 30, child: Text('30 din')),
-                  DropdownMenuItem(value: 90, child: Text('90 din')),
+                  DropdownMenuItem(value: 0, child: Text('Never')),
+                  DropdownMenuItem(value: 7, child: Text('7 days')),
+                  DropdownMenuItem(value: 30, child: Text('30 days')),
+                  DropdownMenuItem(value: 90, child: Text('90 days')),
                 ],
                 onChanged: (v) => setLocal(() => expiryDays = v ?? 0),
               ),
@@ -129,7 +129,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Yaad rakho'),
+              child: const Text('Remember'),
             ),
           ],
         ),
@@ -154,7 +154,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
     } else {
       await c.addMemoryNote(ctrl.text.trim(), category: category);
     }
-    _snack('Yaad kar liya.');
+    _snack('Got it — remembered.');
     await _reload();
   }
 
@@ -173,7 +173,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: const Color(0xFF131A2B),
-          title: const Text('Yaad badlo'),
+          title: const Text('Edit memory'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -223,20 +223,20 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                       ? expiryDays
                       : 0,
                   decoration: const InputDecoration(
-                    labelText: 'Expiry (aaj se)',
+                    labelText: 'Expiry (from today)',
                     border: OutlineInputBorder(),
                   ),
                   items: const [
-                    DropdownMenuItem(value: 0, child: Text('Kabhi nahi')),
-                    DropdownMenuItem(value: 7, child: Text('7 din')),
-                    DropdownMenuItem(value: 30, child: Text('30 din')),
-                    DropdownMenuItem(value: 90, child: Text('90 din')),
+                    DropdownMenuItem(value: 0, child: Text('Never')),
+                    DropdownMenuItem(value: 7, child: Text('7 days')),
+                    DropdownMenuItem(value: 30, child: Text('30 days')),
+                    DropdownMenuItem(value: 90, child: Text('90 days')),
                   ],
                   onChanged: (v) => setLocal(() => expiryDays = v ?? 0),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Pin karo (hamesha upar)'),
+                  title: const Text('Pin (always on top)'),
                   value: pinned,
                   onChanged: (v) => setLocal(() => pinned = v),
                 ),
@@ -270,7 +270,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                   .millisecondsSinceEpoch,
       ),
     );
-    _snack(ok ? 'Yaad update ho gayi.' : 'Update nahi hua, dobara try karo.');
+    _snack(ok ? 'Memory updated.' : 'Update failed — please try again.');
     await _reload();
   }
 
@@ -279,32 +279,30 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF131A2B),
-        title: const Text('Ye yaad bhool jaun?'),
+        title: const Text('Forget this memory?'),
         content: Text(memory.content),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Nahi'),
+            child: const Text('No'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Haan, bhool jao'),
+            child: const Text('Yes, forget it'),
           ),
         ],
       ),
     );
     if (yes != true) return;
     await c.deleteMemoryItem(memory.id);
-    _snack('Bhool gayi.');
+    _snack('Forgotten.');
     await _reload();
   }
 
   Future<void> _deleteExpired() async {
     final count = await c.deleteExpiredMemoriesNow();
     _snack(
-      count == 0
-          ? 'Koi expired yaad nahi hai.'
-          : '$count expired yaadein delete ho gayin.',
+      count == 0 ? 'No expired memories.' : '$count expired memories deleted.',
     );
     await _reload();
   }
@@ -316,14 +314,14 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: const Color(0xFF131A2B),
-          title: const Text('Saari yaadein delete?'),
+          title: const Text('Delete all memories?'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Rose ${_all.length} yaadein bhool jayegi. Ye wapas nahi '
-                'aayega. Confirm karne ke liye DELETE likho.',
+                'Rose will forget ${_all.length} memories. This cannot be '
+                'undone. Type DELETE to confirm.',
               ),
               const SizedBox(height: 10),
               TextField(
@@ -346,7 +344,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
               onPressed: ctrl.text.trim() == 'DELETE'
                   ? () => Navigator.pop(ctx, true)
                   : null,
-              child: const Text('Sab delete karo'),
+              child: const Text('Delete all'),
             ),
           ],
         ),
@@ -354,7 +352,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
     );
     if (yes != true) return;
     final count = await c.deleteAllMemoriesNow();
-    _snack('$count yaadein delete ho gayin. Rose ab fresh hai.');
+    _snack('$count memories deleted. Rose is starting fresh.');
     await _reload();
   }
 
@@ -368,18 +366,18 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: const Color(0xFF131A2B),
-          title: const Text('Encrypted backup banao'),
+          title: const Text('Create encrypted backup'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Backup me ${_all.length} yaadein + '
-                  '${c.recordedMacros.length} macros jayenge. '
-                  'API keys/tokens kabhi nahi jate. Password yaad rakhna — '
-                  'bina password backup khulega nahi, aur password kahin '
-                  'save nahi hota.',
+                  'The backup will include ${_all.length} memories + '
+                  '${c.recordedMacros.length} macros. '
+                  'API keys/tokens are never included. Remember your '
+                  'password — the backup cannot be opened without it, '
+                  'and the password is not saved anywhere.',
                   style: const TextStyle(fontSize: 13),
                 ),
                 const SizedBox(height: 12),
@@ -396,7 +394,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                   controller: pw2Ctrl,
                   obscureText: true,
                   decoration: const InputDecoration(
-                    labelText: 'Password dobara likho',
+                    labelText: 'Re-enter password',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -404,11 +402,11 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                      'Sensitive yaadein bhi shamil karo ($sensitiveCount)',
+                      'Also include sensitive memories ($sensitiveCount)',
                       style: const TextStyle(fontSize: 13),
                     ),
                     subtitle: const Text(
-                      'OTP/password jaisi yaadein default me bahar rehti hain.',
+                      'Memories like OTPs/passwords are excluded by default.',
                       style: TextStyle(fontSize: 11.5),
                     ),
                     value: includeSensitive,
@@ -424,7 +422,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Backup banao'),
+              child: const Text('Create backup'),
             ),
           ],
         ),
@@ -432,11 +430,11 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
     );
     if (go != true) return;
     if (pwCtrl.text.length < 6) {
-      _snack('Password kam se kam 6 character ka rakho.');
+      _snack('Password must be at least 6 characters.');
       return;
     }
     if (pwCtrl.text != pw2Ctrl.text) {
-      _snack('Dono password match nahi hue.');
+      _snack('Passwords do not match.');
       return;
     }
     try {
@@ -449,18 +447,18 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: const Color(0xFF131A2B),
-          title: const Text('Backup ready hai 🔐'),
+          title: const Text('Backup is ready 🔐'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${result.memories} yaadein + ${result.macros} macros '
-                  'encrypt ho gaye'
-                  '${result.excludedSensitive > 0 ? ' (${result.excludedSensitive} sensitive bahar rakhi)' : ''}. '
-                  'Neeche wala text copy karke kahin safe jagah save kar lo '
-                  '(Notes/Drive/email khud ko).',
+                  '${result.memories} memories + ${result.macros} macros '
+                  'encrypted'
+                  '${result.excludedSensitive > 0 ? ' (${result.excludedSensitive} sensitive excluded)' : ''}. '
+                  'Copy the text below and save it somewhere safe '
+                  '(Notes, Drive, or email it to yourself).',
                   style: const TextStyle(fontSize: 13),
                 ),
                 const SizedBox(height: 10),
@@ -484,16 +482,16 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Band karo'),
+              child: const Text('Close'),
             ),
             FilledButton.icon(
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: result.envelope));
                 if (ctx.mounted) Navigator.pop(ctx);
-                _snack('Backup copy ho gaya. Safe jagah paste kar do.');
+                _snack('Backup copied. Paste it somewhere safe.');
               },
               icon: const Icon(Icons.copy_rounded, size: 16),
-              label: const Text('Copy karo'),
+              label: const Text('Copy'),
             ),
           ],
         ),
@@ -511,7 +509,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF131A2B),
-        title: const Text('Backup se wapas lao'),
+        title: const Text('Restore from backup'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -520,7 +518,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                 controller: textCtrl,
                 maxLines: 5,
                 decoration: const InputDecoration(
-                  labelText: 'Encrypted backup text paste karo',
+                  labelText: 'Paste encrypted backup text',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -543,7 +541,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Check karo'),
+            child: const Text('Check'),
           ),
         ],
       ),
@@ -572,21 +570,21 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: const Color(0xFF131A2B),
-          title: const Text('Backup mil gaya'),
+          title: const Text('Backup found'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${preview.memories.length} yaadein + '
-                '${preview.macros.length} macros hain is backup me'
-                '${preview.exportedAtMs > 0 ? ' (${_dateLabel(preview.exportedAtMs)} ka backup)' : ''}.',
+                'This backup contains ${preview.memories.length} memories + '
+                '${preview.macros.length} macros'
+                '${preview.exportedAtMs > 0 ? ' (backed up on ${_dateLabel(preview.exportedAtMs)})' : ''}.',
               ),
               const SizedBox(height: 8),
               Text(
-                'Merge: ${plan.toAdd.length} nayi yaadein judengi, '
-                '${plan.duplicates} duplicate skip hongi'
-                '${plan.conflictCount > 0 ? ', ${plan.conflictCount} conflict Conflicts section me dikhega' : ''}.',
+                'Merge: ${plan.toAdd.length} new memories will be added, '
+                '${plan.duplicates} duplicates will be skipped'
+                '${plan.conflictCount > 0 ? ', and ${plan.conflictCount} conflict(s) will appear in the Conflicts section' : ''}.',
                 style: const TextStyle(fontSize: 13),
               ),
               RadioGroup<bool>(
@@ -596,12 +594,12 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                   children: [
                     RadioListTile<bool>(
                       contentPadding: EdgeInsets.zero,
-                      title: Text('Merge karo (purani yaadein bhi rahen)'),
+                      title: Text('Merge (keep existing memories)'),
                       value: false,
                     ),
                     RadioListTile<bool>(
                       contentPadding: EdgeInsets.zero,
-                      title: Text('Replace karo (purani sab delete)'),
+                      title: Text('Replace (delete all existing)'),
                       value: true,
                     ),
                   ],
@@ -616,7 +614,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Import karo'),
+              child: const Text('Import'),
             ),
           ],
         ),
@@ -629,8 +627,8 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
       replace: replace,
     );
     _snack(
-      '${result.memoriesAdded} yaadein + ${result.macrosAdded} macros '
-      'aa gaye${result.duplicates > 0 ? ' (${result.duplicates} duplicate skip)' : ''}.',
+      '${result.memoriesAdded} memories + ${result.macrosAdded} macros '
+      'imported${result.duplicates > 0 ? ' (${result.duplicates} duplicates skipped)' : ''}.',
     );
     await _reload();
   }
@@ -670,7 +668,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Rose ki Yaadein'),
+        title: const Text("Rose's Memories"),
         actions: [
           PopupMenuButton<String>(
             onSelected: (v) {
@@ -688,20 +686,17 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
             itemBuilder: (_) => const [
               PopupMenuItem(
                 value: 'export',
-                child: Text('Encrypted backup banao'),
+                child: Text('Create encrypted backup'),
               ),
               PopupMenuItem(
                 value: 'import',
-                child: Text('Backup se wapas lao'),
+                child: Text('Restore from backup'),
               ),
               PopupMenuItem(
                 value: 'expired',
-                child: Text('Expired yaadein delete karo'),
+                child: Text('Delete expired memories'),
               ),
-              PopupMenuItem(
-                value: 'all',
-                child: Text('Saari yaadein delete karo'),
-              ),
+              PopupMenuItem(value: 'all', child: Text('Delete all memories')),
             ],
           ),
         ],
@@ -709,7 +704,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _addMemory,
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Yaad rakho'),
+        label: const Text('Remember'),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -717,8 +712,8 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
               children: [
                 Text(
-                  'Rose ko yaad hai — aur control aapke haath me hai. '
-                  'Yaadein phone par hi rehti hain; backup bhi encrypted.',
+                  'Rose remembers — and you stay in control. '
+                  'Memories stay on your phone, and backups are encrypted.',
                   style: TextStyle(fontSize: 12.5, color: Colors.grey.shade400),
                 ),
                 const SizedBox(height: 12),
@@ -726,7 +721,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    _badge('${stats.total} yaadein', const Color(0xFF38BDF8)),
+                    _badge('${stats.total} memories', const Color(0xFF38BDF8)),
                     _badge(
                       '~${_sizeLabel(stats.approxBytes)}',
                       const Color(0xFF94A3B8),
@@ -745,12 +740,12 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                       ),
                     if (stats.oldestMs != null)
                       _badge(
-                        'sabse purani ${_dateLabel(stats.oldestMs!)}',
+                        'oldest ${_dateLabel(stats.oldestMs!)}',
                         const Color(0xFF94A3B8),
                       ),
                     _badge(
                       _lastBackupMs == null
-                          ? 'backup kabhi nahi liya'
+                          ? 'no backup yet'
                           : 'last backup ${_dateLabel(_lastBackupMs!)}',
                       _lastBackupMs == null
                           ? const Color(0xFFFB923C)
@@ -773,7 +768,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                       child: OutlinedButton.icon(
                         onPressed: _importBackup,
                         icon: const Icon(Icons.restore_rounded, size: 17),
-                        label: const Text('Backup lao'),
+                        label: const Text('Restore backup'),
                       ),
                     ),
                   ],
@@ -781,12 +776,12 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text(
-                    'Expired yaadein app khulte hi delete karo',
+                    'Delete expired memories when the app opens',
                     style: TextStyle(fontSize: 13.5),
                   ),
                   subtitle: const Text(
-                    'Band rakho to expired yaadein sirf recall se bahar '
-                    'rehti hain, yahan dikhti rehti hain.',
+                    'When off, expired memories are only excluded from '
+                    'recall and are still shown here.',
                     style: TextStyle(fontSize: 11.5),
                   ),
                   value: c.settings.memoryAutoDeleteExpired,
@@ -800,11 +795,11 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text(
-                    'Morning Brief me backup reminder',
+                    'Backup reminder in Morning Brief',
                     style: TextStyle(fontSize: 13.5),
                   ),
                   subtitle: const Text(
-                    'Backup 30 din se purana ho to subah yaad dilayegi.',
+                    'Rose will remind you in the morning if your backup is over 30 days old.',
                     style: TextStyle(fontSize: 11.5),
                   ),
                   value: c.settings.memoryBackupReminder,
@@ -818,7 +813,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                 if (conflicts.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Conflicts — kaunsi baat sahi hai?',
+                    'Conflicts — which one is correct?',
                     style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
@@ -827,9 +822,9 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Ek hi baat ke do alag jawab yaad hain. Jo sahi hai '
-                    'use rakho, baaki ko bhool jao — Rose khud kuch '
-                    'delete nahi karegi.',
+                    'Two different answers are saved for the same thing. '
+                    'Keep the correct one and forget the rest — Rose '
+                    'will not delete anything on her own.',
                     style: TextStyle(fontSize: 12),
                   ),
                   for (final conflict in conflicts)
@@ -861,7 +856,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                                 ),
                                 trailing: TextButton(
                                   onPressed: () => _deleteMemory(m),
-                                  child: const Text('Bhool jao'),
+                                  child: const Text('Forget'),
                                 ),
                               ),
                           ],
@@ -873,7 +868,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                 TextField(
                   controller: _searchCtrl,
                   decoration: const InputDecoration(
-                    hintText: 'Yaadein khojo…',
+                    hintText: 'Search memories…',
                     prefixIcon: Icon(Icons.search_rounded),
                     border: OutlineInputBorder(),
                     isDense: true,
@@ -889,7 +884,7 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                         child: Row(
                           children: [
                             ChoiceChip(
-                              label: const Text('Sab'),
+                              label: const Text('All'),
                               selected: _category == null,
                               onSelected: (_) =>
                                   setState(() => _category = null),
@@ -914,15 +909,15 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                       itemBuilder: (_) => const [
                         PopupMenuItem(
                           value: MemorySort.recent,
-                          child: Text('Nayi pehle'),
+                          child: Text('Newest first'),
                         ),
                         PopupMenuItem(
                           value: MemorySort.oldest,
-                          child: Text('Purani pehle'),
+                          child: Text('Oldest first'),
                         ),
                         PopupMenuItem(
                           value: MemorySort.importance,
-                          child: Text('Important pehle'),
+                          child: Text('Most important first'),
                         ),
                       ],
                     ),
@@ -935,9 +930,9 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                     child: Center(
                       child: Text(
                         _all.isEmpty
-                            ? 'Abhi koi yaad nahi hai.\n"Yaad rakho" dabakar pehli baat sikhao, '
-                                  'ya bolo: "Rose, yaad rakho mera office 10 baje khulta hai".'
-                            : 'Is search se kuch nahi mila.',
+                            ? 'No memories yet.\nTap "Remember" to teach Rose the '
+                                  'first thing, or say: "Rose, remember my office opens at 10 AM".'
+                            : 'No results for this search.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.grey.shade400),
                       ),
@@ -1009,15 +1004,15 @@ class _MemoryManagerScreenState extends State<MemoryManagerScreen> {
                           itemBuilder: (_) => [
                             const PopupMenuItem(
                               value: 'edit',
-                              child: Text('Badlo'),
+                              child: Text('Edit'),
                             ),
                             PopupMenuItem(
                               value: 'pin',
-                              child: Text(m.pinned ? 'Unpin karo' : 'Pin karo'),
+                              child: Text(m.pinned ? 'Unpin' : 'Pin'),
                             ),
                             const PopupMenuItem(
                               value: 'delete',
-                              child: Text('Bhool jao'),
+                              child: Text('Forget'),
                             ),
                           ],
                         ),

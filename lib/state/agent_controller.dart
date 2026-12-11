@@ -1979,7 +1979,7 @@ class AgentController extends ChangeNotifier {
         'Rose Morning Brief',
         brief.spokenScript,
       );
-      _statusMessage = 'Morning Brief ready — orb tap karke sun sakte ho';
+      _statusMessage = 'Morning Brief ready — tap the orb to hear it';
     }
     notifyListeners();
     return brief;
@@ -2030,7 +2030,7 @@ class AgentController extends ChangeNotifier {
   Future<void> listenOfflineCommand() async {
     if (_offlineListening || _offlineRunning) return;
     _offlineListening = true;
-    _statusMessage = 'Offline mode — boliye, sun rahi hoon...';
+    _statusMessage = 'Offline mode — speak, I am listening...';
     notifyListeners();
     try {
       final res = await _bridge.startOfflineSpeechRecognition();
@@ -3653,8 +3653,8 @@ class AgentController extends ChangeNotifier {
     }
     _runningMacroId = macro.id;
     _macroCancelToken = MacroCancelToken();
-    _macroProgress = '"${macro.name}" shuru ho raha hai...';
-    _statusMessage = 'Macro chal raha hai: ${macro.name}';
+    _macroProgress = '"${macro.name}" is starting...';
+    _statusMessage = 'Macro running: ${macro.name}';
     final action = ActionLogEntry(
       id: 'act_${++_idCounter}',
       toolName: 'run_macro',

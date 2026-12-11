@@ -41,7 +41,7 @@ class _MacrosScreenState extends State<MacrosScreen> {
       ),
     );
     if (saved == true) {
-      _snack('Macro save ho gaya — naam bolo, Rose chala degi.');
+      _snack('Macro saved — say its name and Rose will run it.');
     }
   }
 
@@ -51,12 +51,12 @@ class _MacrosScreenState extends State<MacrosScreen> {
       if (!mounted) return;
       if (steps.isEmpty) {
         _snack(
-          'Koi tap capture nahi hua. Accessibility on hai? '
-          'Doosri app me kuch taps karke phir Stop dabao.',
+          'No taps were captured. Is Accessibility on? '
+          'Tap around in another app, then tap Stop.',
         );
         return;
       }
-      _snack('${steps.length} steps capture hue — naam dekar save karo.');
+      _snack('${steps.length} steps captured — give it a name and save.');
       await _openBuilder(steps: steps);
       return;
     }
@@ -69,17 +69,17 @@ class _MacrosScreenState extends State<MacrosScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('🔴 Recording ON hai'),
+        title: const Text('🔴 Recording is on'),
         content: const Text(
-          'Ab doosri apps me jaakar apna kaam karo — Rose sirf taps ke '
-          'element naam/id yaad rakhegi (typed text ya password kabhi '
-          'nahi). Kaam ho jaye to Rose me wapas aakar "Recording roko" '
-          'dabao.',
+          'Now go to other apps and do your task — Rose only remembers the '
+          'element name/id of taps (never typed text or passwords). '
+          'When you are done, come back to Rose and tap "Stop recording".'
+          '',
         ),
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Samajh gaya'),
+            child: const Text('Got it'),
           ),
         ],
       ),
@@ -91,16 +91,16 @@ class _MacrosScreenState extends State<MacrosScreen> {
       final go = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Pehli baar chal raha hai'),
+          title: const Text('Running for the first time'),
           content: SingleChildScrollView(child: Text(macro.previewText())),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Ruko'),
+              child: const Text('Wait'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Chalao'),
+              child: const Text('Run'),
             ),
           ],
         ),
@@ -124,14 +124,14 @@ class _MacrosScreenState extends State<MacrosScreen> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('Band karo'),
+          child: const Text('Close'),
         ),
         FilledButton(
           onPressed: () {
             Navigator.pop(ctx);
             _run(macro);
           },
-          child: const Text('Chalao'),
+          child: const Text('Run'),
         ),
       ],
     ),
@@ -142,7 +142,7 @@ class _MacrosScreenState extends State<MacrosScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Skill share karo: ${macro.name}'),
+        title: Text('Share skill: ${macro.name}'),
         content: SingleChildScrollView(
           child: SelectableText(
             json,
@@ -152,18 +152,16 @@ class _MacrosScreenState extends State<MacrosScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Band karo'),
+            child: const Text('Close'),
           ),
           FilledButton.icon(
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: json));
               if (ctx.mounted) Navigator.pop(ctx);
-              _snack(
-                'Skill copy ho gayi — WhatsApp/notes me paste karke bhejo.',
-              );
+              _snack('Skill copied — paste it into WhatsApp/notes to send.');
             },
             icon: const Icon(Icons.copy_rounded, size: 16),
-            label: const Text('Copy karo'),
+            label: const Text('Copy'),
           ),
         ],
       ),
@@ -175,12 +173,12 @@ class _MacrosScreenState extends State<MacrosScreen> {
     final raw = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Skill import karo'),
+        title: const Text('Import skill'),
         content: TextField(
           controller: textController,
           maxLines: 8,
           decoration: const InputDecoration(
-            hintText: 'Dost ki bheji hui skill JSON yahan paste karo',
+            hintText: 'Paste the skill JSON a friend sent you here',
             border: OutlineInputBorder(),
           ),
         ),
@@ -191,7 +189,7 @@ class _MacrosScreenState extends State<MacrosScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, textController.text),
-            child: const Text('Check karo'),
+            child: const Text('Check'),
           ),
         ],
       ),
@@ -208,22 +206,22 @@ class _MacrosScreenState extends State<MacrosScreen> {
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Skill save karun?'),
+        title: const Text('Save this skill?'),
         content: SingleChildScrollView(
           child: Text(
             '${parsed.previewText()}\n\n'
-            'Import hone par macro apne aap nahi chalega — '
-            'chalana aapke haath me hai.',
+            'The macro will not run automatically when imported — '
+            'running it is up to you.',
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Nahi'),
+            child: const Text('No'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save karo'),
+            child: const Text('Save'),
           ),
         ],
       ),
@@ -231,9 +229,7 @@ class _MacrosScreenState extends State<MacrosScreen> {
     if (go != true) return;
     final errors = await c.saveRecordedMacro(parsed);
     _snack(
-      errors.isEmpty
-          ? '"${parsed.name}" skill save ho gayi.'
-          : errors.join('\n'),
+      errors.isEmpty ? '"${parsed.name}" skill saved.' : errors.join('\n'),
     );
   }
 
@@ -241,12 +237,12 @@ class _MacrosScreenState extends State<MacrosScreen> {
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('"${macro.name}" delete karun?'),
-        content: const Text('Ye macro hamesha ke liye chala jayega.'),
+        title: Text('Delete "${macro.name}"?'),
+        content: const Text('This macro will be permanently deleted.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Nahi'),
+            child: const Text('No'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
@@ -257,7 +253,7 @@ class _MacrosScreenState extends State<MacrosScreen> {
     );
     if (go == true) {
       await c.deleteRecordedMacro(macro.id);
-      _snack('"${macro.name}" delete ho gaya.');
+      _snack('"${macro.name}" deleted.');
     }
   }
 
@@ -268,7 +264,7 @@ class _MacrosScreenState extends State<MacrosScreen> {
         title: const Text('Macros & Skills'),
         actions: [
           IconButton(
-            tooltip: 'Skill import karo',
+            tooltip: 'Import skill',
             onPressed: _import,
             icon: const Icon(Icons.download_rounded),
           ),
@@ -282,14 +278,14 @@ class _MacrosScreenState extends State<MacrosScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
             children: [
               const Text(
-                'Ek baar sikha do, Rose hamesha yaad rakhegi',
+                'Teach it once, Rose remembers it forever',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
               const Text(
-                'Macro banao, Hinglish naam do (jaise "mera video mode"), '
-                'phir naam bolo — online ho ya airplane mode, Rose saare '
-                'steps khud karegi.',
+                'Create a macro, give it a name (like "my video mode"), '
+                'then say the name — online or in airplane mode, Rose does all '
+                'the steps herself.',
                 style: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
               ),
               const SizedBox(height: 14),
@@ -312,8 +308,8 @@ class _MacrosScreenState extends State<MacrosScreen> {
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Recording ON hai — doosri apps me taps karo, '
-                          'phir yahan aakar roko.',
+                          'Recording is on — tap around in other apps, '
+                          'then come back here to stop.',
                           style: TextStyle(fontSize: 12.5),
                         ),
                       ),
@@ -339,13 +335,13 @@ class _MacrosScreenState extends State<MacrosScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          c.macroProgress ?? 'Macro chal raha hai...',
+                          c.macroProgress ?? 'Macro is running...',
                           style: const TextStyle(fontSize: 12.5),
                         ),
                       ),
                       TextButton(
                         onPressed: c.cancelRunningMacro,
-                        child: const Text('Roko'),
+                        child: const Text('Stop'),
                       ),
                     ],
                   ),
@@ -356,7 +352,7 @@ class _MacrosScreenState extends State<MacrosScreen> {
                     child: FilledButton.icon(
                       onPressed: () => _openBuilder(),
                       icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Macro banao'),
+                      label: const Text('Create macro'),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -373,7 +369,7 @@ class _MacrosScreenState extends State<MacrosScreen> {
                             : null,
                       ),
                       label: Text(
-                        c.macroRecording ? 'Recording roko' : 'Live record',
+                        c.macroRecording ? 'Stop recording' : 'Live record',
                       ),
                     ),
                   ),
@@ -384,9 +380,9 @@ class _MacrosScreenState extends State<MacrosScreen> {
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 32),
                   child: Text(
-                    'Abhi koi macro nahi hai.\n'
-                    '"Macro banao" se steps chuno, ya "Live record" dabakar '
-                    'doosri app me kaam karke dikhao — Rose seekh legi.',
+                    'No macros yet.\n'
+                    'Pick steps with "Create macro", or tap "Live record" and '
+                    'show Rose by doing the task in another app — she will learn it.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
                   ),
@@ -403,8 +399,8 @@ class _MacrosScreenState extends State<MacrosScreen> {
     final tier = macro.tier;
     final tierLabel = switch (tier) {
       ActionTier.safe => 'Safe',
-      ActionTier.confirm => 'Confirm lagega',
-      ActionTier.blocked => 'Blocked step hai',
+      ActionTier.confirm => 'Needs confirmation',
+      ActionTier.blocked => 'Has a blocked step',
     };
     final tierColor = switch (tier) {
       ActionTier.safe => const Color(0xFF34D399),
@@ -462,19 +458,16 @@ class _MacrosScreenState extends State<MacrosScreen> {
                     }
                   },
                   itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'preview', child: Text('Steps dekho')),
-                    PopupMenuItem(value: 'edit', child: Text('Edit karo')),
-                    PopupMenuItem(
-                      value: 'export',
-                      child: Text('Skill share karo'),
-                    ),
+                    PopupMenuItem(value: 'preview', child: Text('View steps')),
+                    PopupMenuItem(value: 'edit', child: Text('Edit')),
+                    PopupMenuItem(value: 'export', child: Text('Share skill')),
                     PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ],
                 ),
               ],
             ),
             Text(
-              'Bolo: ${macro.allTriggers.map((t) => '"$t"').join(' / ')}',
+              'Say: ${macro.allTriggers.map((t) => '"$t"').join(' / ')}',
               style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
             ),
             const SizedBox(height: 4),
@@ -484,7 +477,7 @@ class _MacrosScreenState extends State<MacrosScreen> {
                 const SizedBox(width: 4),
                 Text(
                   '${macro.steps.length} steps • $tierLabel'
-                  '${macro.runCount > 0 ? ' • ${macro.runCount} baar chala' : ''}',
+                  '${macro.runCount > 0 ? ' • ran ${macro.runCount} times' : ''}',
                   style: TextStyle(fontSize: 11.5, color: tierColor),
                 ),
                 const Spacer(),
@@ -493,7 +486,7 @@ class _MacrosScreenState extends State<MacrosScreen> {
                       ? null
                       : () => _run(macro),
                   icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                  label: Text(running ? 'Chal raha hai' : 'Chalao'),
+                  label: Text(running ? 'Running' : 'Run'),
                 ),
               ],
             ),
@@ -591,7 +584,7 @@ class _MacroBuilderScreenState extends State<MacroBuilderScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.existing == null ? 'Naya macro' : 'Macro edit karo'),
+        title: Text(widget.existing == null ? 'New macro' : 'Edit macro'),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -599,8 +592,8 @@ class _MacroBuilderScreenState extends State<MacroBuilderScreen> {
           TextField(
             controller: _name,
             decoration: const InputDecoration(
-              labelText: 'Macro ka naam (bolne wala)',
-              hintText: 'Mera video mode',
+              labelText: 'Macro name (the one you say)',
+              hintText: 'My video mode',
               border: OutlineInputBorder(),
             ),
           ),
@@ -608,8 +601,8 @@ class _MacroBuilderScreenState extends State<MacroBuilderScreen> {
           TextField(
             controller: _triggers,
             decoration: const InputDecoration(
-              labelText: 'Aur trigger phrases (comma se alag)',
-              hintText: 'video mode on karo, recording mode',
+              labelText: 'More trigger phrases (comma-separated)',
+              hintText: 'turn on video mode, recording mode',
               border: OutlineInputBorder(),
             ),
           ),
@@ -618,14 +611,14 @@ class _MacroBuilderScreenState extends State<MacroBuilderScreen> {
             children: [
               const Expanded(
                 child: Text(
-                  'Steps (order me chalenge)',
+                  'Steps (run in this order)',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                 ),
               ),
               OutlinedButton.icon(
                 onPressed: () => _addOrEditStep(),
                 icon: const Icon(Icons.add_rounded, size: 16),
-                label: const Text('Step jodo'),
+                label: const Text('Add step'),
               ),
             ],
           ),
@@ -634,8 +627,8 @@ class _MacroBuilderScreenState extends State<MacroBuilderScreen> {
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 20),
               child: Text(
-                'Koi step nahi hai. Example: YouTube kholo → 2 second ruko '
-                '→ "Subscriptions" par tap karo.',
+                'No steps yet. Example: Open YouTube → wait 2 seconds '
+                '→ tap "Subscriptions".',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12.5),
               ),
@@ -655,14 +648,14 @@ class _MacroBuilderScreenState extends State<MacroBuilderScreen> {
                 subtitle: Text(switch (_steps[i].safety().tier) {
                   ActionTier.safe => _steps[i].type.label,
                   ActionTier.confirm =>
-                    '${_steps[i].type.label} • confirm lagega',
+                    '${_steps[i].type.label} • needs confirmation',
                   ActionTier.blocked => '${_steps[i].type.label} • BLOCKED',
                 }, style: const TextStyle(fontSize: 11)),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      tooltip: 'Upar',
+                      tooltip: 'Move up',
                       onPressed: i == 0
                           ? null
                           : () => setState(() {
@@ -672,7 +665,7 @@ class _MacroBuilderScreenState extends State<MacroBuilderScreen> {
                       icon: const Icon(Icons.arrow_upward_rounded, size: 17),
                     ),
                     IconButton(
-                      tooltip: 'Neeche',
+                      tooltip: 'Move down',
                       onPressed: i == _steps.length - 1
                           ? null
                           : () => setState(() {
@@ -699,7 +692,7 @@ class _MacroBuilderScreenState extends State<MacroBuilderScreen> {
           child: FilledButton.icon(
             onPressed: _save,
             icon: const Icon(Icons.save_rounded, size: 18),
-            label: const Text('Macro save karo'),
+            label: const Text('Save macro'),
           ),
         ),
       ),
@@ -763,13 +756,13 @@ class _StepEditorDialogState extends State<_StepEditorDialog> {
   }
 
   String get _valueLabel => switch (_type) {
-    MacroStepType.openApp => 'App ka naam (WhatsApp, YouTube...)',
-    MacroStepType.tapElement => 'Button/element ka text ("Send", "Search"...)',
-    MacroStepType.typeText => 'Likha jaane wala text',
-    MacroStepType.speak => 'Rose kya bole',
+    MacroStepType.openApp => 'App name (WhatsApp, YouTube...)',
+    MacroStepType.tapElement => 'Button/element text ("Send", "Search"...)',
+    MacroStepType.typeText => 'Text to type',
+    MacroStepType.speak => 'What Rose should say',
     MacroStepType.openSettings => 'Settings section (wifi, bluetooth, dnd...)',
     MacroStepType.useCredential =>
-        'Locker entry ID (khaali = is app ka login)',
+      'Locker entry ID (blank = this app\'s login)',
     _ => 'Value',
   };
 
@@ -865,7 +858,7 @@ class _StepEditorDialogState extends State<_StepEditorDialog> {
                 ),
                 decoration: InputDecoration(
                   labelText: _type == MacroStepType.wait
-                      ? 'Kitne second (1–30)'
+                      ? 'How many seconds (1–30)'
                       : 'Percent (0–100)',
                   border: const OutlineInputBorder(),
                 ),
@@ -881,16 +874,10 @@ class _StepEditorDialogState extends State<_StepEditorDialog> {
                   border: OutlineInputBorder(),
                 ),
                 items: const [
-                  DropdownMenuItem(value: 'down', child: Text('Neeche (down)')),
-                  DropdownMenuItem(value: 'up', child: Text('Upar (up)')),
-                  DropdownMenuItem(
-                    value: 'left',
-                    child: Text('Baayein (left)'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'right',
-                    child: Text('Daayein (right)'),
-                  ),
+                  DropdownMenuItem(value: 'down', child: Text('Down')),
+                  DropdownMenuItem(value: 'up', child: Text('Up')),
+                  DropdownMenuItem(value: 'left', child: Text('Left')),
+                  DropdownMenuItem(value: 'right', child: Text('Right')),
                 ],
                 onChanged: (v) => setState(() => _direction = v ?? 'down'),
               ),
@@ -916,7 +903,7 @@ class _StepEditorDialogState extends State<_StepEditorDialog> {
               DropdownButtonFormField<String>(
                 initialValue: _credentialField,
                 decoration: const InputDecoration(
-                  labelText: 'Kaunsa field bharna hai',
+                  labelText: 'Which field to fill',
                   border: OutlineInputBorder(),
                 ),
                 items: const [
@@ -933,8 +920,8 @@ class _StepEditorDialogState extends State<_StepEditorDialog> {
               const Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Text(
-                  'Password macro me save nahi hota — sirf entry ID. '
-                  'Chalne par confirm card aayega.',
+                  'The password is not saved in the macro — only the entry ID. '
+                  'A confirm card appears when it runs.',
                   style: TextStyle(fontSize: 12),
                 ),
               ),
@@ -949,8 +936,8 @@ class _StepEditorDialogState extends State<_StepEditorDialog> {
             if (_type == MacroStepType.typeText)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Likh kar bhej bhi do (Send)'),
-                subtitle: const Text('Is par confirm card lagega'),
+                title: const Text('Type and also send (Send)'),
+                subtitle: const Text('This will need a confirm card'),
                 value: _submit,
                 onChanged: (v) => setState(() => _submit = v),
               ),
@@ -962,7 +949,7 @@ class _StepEditorDialogState extends State<_StepEditorDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(onPressed: _done, child: const Text('Step jodo')),
+        FilledButton(onPressed: _done, child: const Text('Add step')),
       ],
     );
   }

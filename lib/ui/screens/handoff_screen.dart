@@ -38,7 +38,7 @@ class _HandoffScreenState extends State<HandoffScreen> {
 
   Future<void> _copy(String text, String label) async {
     await Clipboard.setData(ClipboardData(text: text));
-    _snack('$label copy ho gaya.');
+    _snack('$label copied.');
   }
 
   Future<void> _toggleServer(bool on) async {
@@ -47,7 +47,7 @@ class _HandoffScreenState extends State<HandoffScreen> {
         ? await c.startHandoffServer()
         : await () async {
             await c.stopHandoffServer();
-            return 'Handoff band ho gaya.';
+            return 'Handoff turned off.';
           }();
     if (mounted) setState(() => _busy = false);
     _snack(message);
@@ -63,27 +63,27 @@ class _HandoffScreenState extends State<HandoffScreen> {
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Link kholun?'),
+        title: const Text('Open link?'),
         content: Text(
-          'PC se aaya link:\n${item.text}\n\n'
-          'Domain: ${host.isEmpty ? 'samajh nahi aaya' : host}\n'
-          'Sirf tab kholo jab ye tumhara bheja hua ho.',
+          'Link from your PC:\n${item.text}\n\n'
+          'Domain: ${host.isEmpty ? 'unknown' : host}\n'
+          'Only open it if you sent it yourself.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Nahi'),
+            child: const Text('No'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Khol do'),
+            child: const Text('Open'),
           ),
         ],
       ),
     );
     if (go == true) {
       final ok = await c.openHandoffLink(item.text.trim());
-      _snack(ok ? 'Link khol diya.' : 'Link nahi khula.');
+      _snack(ok ? 'Link opened.' : 'Could not open the link.');
     }
   }
 
@@ -136,12 +136,12 @@ class _HandoffScreenState extends State<HandoffScreen> {
               _section('Handoff server', [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(running ? 'ON hai' : 'OFF hai'),
+                  title: Text(running ? 'On' : 'Off'),
                   subtitle: Text(
                     running
-                        ? 'PC browser me kholo: ${c.handoffUrl}'
-                        : 'ON karne par PC isi Wi-Fi se clipboard, file, '
-                              'link bhej sakega aur phone baja sakega.',
+                        ? 'Open in your PC browser: ${c.handoffUrl}'
+                        : 'When on, your PC on this Wi-Fi can send clipboard, files, and '
+                              'links, and ring your phone.',
                   ),
                   value: running,
                   onChanged: _busy ? null : _toggleServer,
@@ -149,14 +149,14 @@ class _HandoffScreenState extends State<HandoffScreen> {
                 if (running && c.handoffAutoOffAt != null)
                   Text(
                     'Auto-off: ${_timeLabel(c.handoffAutoOffAt!)} '
-                    '(${c.handoffAutoOffMinutes} minute)',
+                    '(${c.handoffAutoOffMinutes} minutes)',
                     style: const TextStyle(fontSize: 12),
                   ),
                 const SizedBox(height: 6),
                 const Text(
-                  '⚠️ Ye plain HTTP hai (LAN ke andar). Sirf apne ghar ke '
-                  'Wi-Fi par ON rakho, token kisi ko mat do, kaam ho '
-                  'jaye to OFF kar do.',
+                  '⚠️ This is plain HTTP (inside your LAN). Only keep it on '
+                  'your home Wi-Fi, never share the token, and turn it off '
+                  'when you are done.',
                   style: TextStyle(fontSize: 12.5, color: Color(0xFFFBBF24)),
                 ),
                 const SizedBox(height: 10),
@@ -170,7 +170,7 @@ class _HandoffScreenState extends State<HandoffScreen> {
                     ),
                     IconButton(
                       icon: const Icon(Icons.copy_rounded, size: 18),
-                      tooltip: 'URL copy karo',
+                      tooltip: 'Copy URL',
                       onPressed: () => _copy(c.handoffUrl, 'URL'),
                     ),
                   ],
@@ -181,7 +181,7 @@ class _HandoffScreenState extends State<HandoffScreen> {
                       child: SelectableText(
                         _tokenRevealed
                             ? (c.handoffTokenForReveal.isEmpty
-                                  ? '(server ON karne par token banega)'
+                                  ? '(a token is created when the server is turned on)'
                                   : c.handoffTokenForReveal)
                             : 'Token: ••••••••',
                         style: const TextStyle(fontSize: 13),
@@ -194,7 +194,7 @@ class _HandoffScreenState extends State<HandoffScreen> {
                             : Icons.visibility_rounded,
                         size: 18,
                       ),
-                      tooltip: _tokenRevealed ? 'Chhupao' : 'Dikhao',
+                      tooltip: _tokenRevealed ? 'Hide' : 'Show',
                       onPressed: () async {
                         await c.ensureHandoffToken();
                         setState(() => _tokenRevealed = !_tokenRevealed);
@@ -202,7 +202,7 @@ class _HandoffScreenState extends State<HandoffScreen> {
                     ),
                     IconButton(
                       icon: const Icon(Icons.copy_rounded, size: 18),
-                      tooltip: 'Token copy karo',
+                      tooltip: 'Copy token',
                       onPressed: () async {
                         final token = await c.ensureHandoffToken();
                         await _copy(token, 'Token');
@@ -210,28 +210,30 @@ class _HandoffScreenState extends State<HandoffScreen> {
                     ),
                     IconButton(
                       icon: const Icon(Icons.refresh_rounded, size: 18),
-                      tooltip: 'Naya token banao',
+                      tooltip: 'Generate new token',
                       onPressed: () async {
                         await c.regenerateHandoffToken();
-                        _snack('Naya token ban gaya — purana band.');
+                        _snack(
+                          'New token created — the old one no longer works.',
+                        );
                       },
                     ),
                   ],
                 ),
                 const Text(
-                  'PC par: browser me upar wala URL kholo → token paste '
-                  'karo → clipboard/file/ring sab wahi se. Ya script: '
+                  'On your PC: open the URL above in a browser → paste the token '
+                  '→ clipboard/files/ring all work from there. Or use the script: '
                   'tools/rose_handoff.py',
                   style: TextStyle(fontSize: 12.5),
                 ),
               ]),
-              _section('Permissions (phone par control tumhara)', [
+              _section('Permissions (you stay in control on the phone)', [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Clipboard trusted'),
                   subtitle: const Text(
-                    'ON ho to PC bina puche clipboard le sakta hai. '
-                    'OTP/password jaisa clipboard phir bhi puchega.',
+                    'When on, your PC can read the clipboard without asking. '
+                    'Clipboard content that looks like an OTP/password still asks first.',
                   ),
                   value: c.handoffClipboardTrusted,
                   onChanged: (v) => c.setHandoffOptions(clipboardTrusted: v),
@@ -240,8 +242,8 @@ class _HandoffScreenState extends State<HandoffScreen> {
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Find-my-phone ring allowed'),
                   subtitle: const Text(
-                    'PC token ke saath phone zor se baja sakta hai '
-                    '(30 sec, silent/DND me bhi). Gum phone ke liye hai.',
+                    'With the token, your PC can ring your phone loudly '
+                    '(30 sec, even in silent/DND). For finding a lost phone.',
                   ),
                   value: c.handoffRingAllowed,
                   onChanged: (v) => c.setHandoffOptions(ringAllowed: v),
@@ -249,28 +251,28 @@ class _HandoffScreenState extends State<HandoffScreen> {
                 const ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.photo_camera_rounded),
-                  title: Text('Camera photo: hamesha confirm'),
+                  title: Text('Camera photo: always confirm'),
                   subtitle: Text(
-                    'PC photo maange to phone par confirm card aayega — '
-                    'Full Access me bhi. Chupke se photo kabhi nahi.',
+                    'If your PC requests a photo, a confirm card appears on the phone — '
+                    'even in Full Access. Never a photo in secret.',
                   ),
                 ),
                 if (c.handoffRinging)
                   FilledButton.icon(
                     onPressed: () async {
                       await c.stopHandoffRing();
-                      _snack('Bajna band kar diya.');
+                      _snack('Ringing stopped.');
                     },
                     icon: const Icon(Icons.notifications_off_rounded),
-                    label: const Text('Bajna band karo'),
+                    label: const Text('Stop ringing'),
                   ),
               ]),
-              _section('PC par bhejo (continue-on-PC)', [
+              _section('Send to PC (continue on PC)', [
                 TextField(
                   controller: _sendCtrl,
                   decoration: const InputDecoration(
-                    labelText: 'Link ya note',
-                    hintText: 'https://… ya kuch bhi likho',
+                    labelText: 'Link or note',
+                    hintText: 'https://… or write anything',
                   ),
                   minLines: 1,
                   maxLines: 3,
@@ -285,7 +287,7 @@ class _HandoffScreenState extends State<HandoffScreen> {
                         _snack(message);
                       },
                       icon: const Icon(Icons.send_rounded, size: 16),
-                      label: const Text('PC par bhejo'),
+                      label: const Text('Send to PC'),
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton.icon(
@@ -294,13 +296,13 @@ class _HandoffScreenState extends State<HandoffScreen> {
                         _snack(message);
                       },
                       icon: const Icon(Icons.attach_file_rounded, size: 16),
-                      label: const Text('File chuno PC ke liye'),
+                      label: const Text('Choose a file for your PC'),
                     ),
                   ],
                 ),
                 const Text(
-                  'Voice se bhi: "PC par bhej do …" bolo. Chuni hui '
-                  'file 30 minute tak PC download kar sakta hai.',
+                  'By voice too: say "send this to my PC …". The chosen '
+                  'file can be downloaded by your PC for 30 minutes.',
                   style: TextStyle(fontSize: 12.5),
                 ),
                 if (c.handoffOfferedFiles.isNotEmpty) ...[
@@ -312,14 +314,14 @@ class _HandoffScreenState extends State<HandoffScreen> {
                       leading: const Icon(Icons.upload_file_rounded),
                       title: Text(f.name),
                       subtitle: Text(
-                        '${_sizeLabel(f.sizeBytes)} • PC ke liye ready',
+                        '${_sizeLabel(f.sizeBytes)} • Ready for your PC',
                       ),
                     ),
                 ],
                 if (c.handoffPcInbox.isNotEmpty) ...[
                   const Divider(),
                   const Text(
-                    'PC ke inbox me pada hai:',
+                    'Waiting in your PC inbox:',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   for (final item in c.handoffPcInbox.take(5))
@@ -339,12 +341,12 @@ class _HandoffScreenState extends State<HandoffScreen> {
                 ],
               ]),
               _section(
-                'PC se aaya hai'
-                '${c.handoffUnreadCount > 0 ? ' (${c.handoffUnreadCount} naya)' : ''}',
+                'Received from your PC'
+                '${c.handoffUnreadCount > 0 ? ' (${c.handoffUnreadCount} new)' : ''}',
                 [
                   if (c.handoffPhoneInbox.isEmpty)
                     const Text(
-                      'Abhi kuch nahi aaya. PC page se link/note bhejo.',
+                      'Nothing received yet. Send a link/note from the PC page.',
                     ),
                   for (final item in c.handoffPhoneInbox.take(10))
                     ListTile(
@@ -368,21 +370,21 @@ class _HandoffScreenState extends State<HandoffScreen> {
                       children: [
                         TextButton(
                           onPressed: c.markHandoffInboxRead,
-                          child: const Text('Sab padha hua mark karo'),
+                          child: const Text('Mark all as read'),
                         ),
                         TextButton(
                           onPressed: c.clearHandoffInbox,
-                          child: const Text('Inbox saaf karo'),
+                          child: const Text('Clear inbox'),
                         ),
                       ],
                     ),
                 ],
               ),
-              _section('PC se aayi files', [
+              _section('Files from your PC', [
                 if (c.handoffReceivedFiles.isEmpty)
                   const Text(
-                    'Koi file nahi aayi. PC page par drag-drop karo — '
-                    'file yahan aayegi, apne aap nahi khulegi.',
+                    'No files received yet. Drag and drop on the PC page — '
+                    'the file will arrive here and will not open automatically.',
                   ),
                 for (final f in c.handoffReceivedFiles.take(10))
                   ListTile(
@@ -398,13 +400,12 @@ class _HandoffScreenState extends State<HandoffScreen> {
                         final message = await c.openReceivedHandoffFile(f);
                         _snack(message);
                       },
-                      child: const Text('Kholo'),
+                      child: const Text('Open'),
                     ),
                   ),
               ]),
               _section('Log', [
-                if (c.handoffLog.isEmpty)
-                  const Text('Abhi koi transfer nahi hua.'),
+                if (c.handoffLog.isEmpty) const Text('No transfers yet.'),
                 for (final entry in c.handoffLog.take(15))
                   ListTile(
                     contentPadding: EdgeInsets.zero,

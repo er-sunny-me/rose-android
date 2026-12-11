@@ -1,11 +1,34 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../services/offline_hinglish.dart';
 import '../../state/agent_controller.dart';
 
 /// Offline Hinglish mode (Update 3): airplane mode on, phir bhi Rose
 /// chalti hai. Mic button uses the phone's built-in hi-IN recognizer
 /// (prefer-offline); typed commands always work, pack ho ya na ho.
+/// English example commands shown as chips. A chip's label is sent
+/// as the command itself, so every entry is a phrasing the offline
+/// parser already understands.
+const List<String> _exampleCommands = [
+  'Turn on the torch',
+  'Set an alarm for 7 AM',
+  'Set a timer for 5 minutes',
+  'Open WhatsApp',
+  'Battery status',
+  "What's today's date?",
+  'Morning brief',
+  'Turn the volume up',
+  'Set brightness to 60 percent',
+  'Reminder in 10 minutes to drink water',
+  'Call Rahul',
+  'Video mode',
+  'Run macro video mode',
+  'Macro list',
+  'Forget the office thing',
+  'PC inbox',
+  'Find my phone',
+  'Open Settings',
+];
+
 class OfflineHinglishScreen extends StatefulWidget {
   final AgentController controller;
 
@@ -44,11 +67,11 @@ class _OfflineHinglishScreenState extends State<OfflineHinglishScreen> {
     final c = widget.controller;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Offline Hinglish Mode'),
+        title: const Text('Offline Mode'),
         backgroundColor: const Color(0xFF0F1524),
         actions: [
           IconButton(
-            tooltip: 'Connectivity refresh',
+            tooltip: 'Refresh connectivity',
             onPressed: c.refreshConnectivity,
             icon: const Icon(Icons.refresh_rounded),
           ),
@@ -86,10 +109,10 @@ class _OfflineHinglishScreenState extends State<OfflineHinglishScreen> {
                         Expanded(
                           child: Text(
                             c.offlineModeActive
-                                ? 'Offline mode ON — internet band, Rose '
-                                      'phir bhi chal rahi hai'
-                                : 'Online mode — internet hai, Gemini '
-                                      'Live chalega',
+                                ? 'Offline mode ON — no internet, but Rose '
+                                      'still works'
+                                : 'Online mode — internet available, '
+                                      'Gemini Live will be used',
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -101,20 +124,18 @@ class _OfflineHinglishScreenState extends State<OfflineHinglishScreen> {
                     const SizedBox(height: 6),
                     Text(
                       forced
-                          ? 'Settings se force-offline ON hai (demo mode). '
-                                'Commands bina internet ke on-device parse '
-                                'hote hain.'
+                          ? 'Force-offline is ON in Settings (demo mode). '
+                                'Commands are parsed on-device, without '
+                                'internet.'
                           : online == false
                           ? c.airplaneMode
-                                ? 'Airplane mode detected. Hinglish '
-                                      'commands on-device chalenge — koi '
-                                      'API call nahi.'
-                                : 'Internet nahi hai. Hinglish commands '
-                                      'on-device chalenge — koi API call '
-                                      'nahi.'
-                          : 'Internet band hote hi offline Hinglish '
-                                'mode apne aap on ho jayega. Demo ke '
-                                'liye Settings me force-offline bhi hai.',
+                                ? 'Airplane mode detected. Commands will '
+                                      'run on-device — no API calls.'
+                                : 'No internet. Commands will run '
+                                      'on-device — no API calls.'
+                          : 'Offline mode turns on automatically when '
+                                'the internet drops. For a demo, you can '
+                                'also enable force-offline in Settings.',
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: Color(0xFF94A3B8),
@@ -154,8 +175,8 @@ class _OfflineHinglishScreenState extends State<OfflineHinglishScreen> {
                       ),
                       label: Text(
                         c.offlineListening
-                            ? 'Sun rahi hoon... band karo'
-                            : 'Bolo — Hinglish me',
+                            ? 'Listening... tap to stop'
+                            : 'Speak a command',
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
@@ -164,9 +185,8 @@ class _OfflineHinglishScreenState extends State<OfflineHinglishScreen> {
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Hindi offline voice pack chahiye voice ke liye. '
-                      'Pack na ho to neeche type karo — type hamesha '
-                      'offline chalta hai.',
+                      'Voice needs the Hindi offline voice pack. Without it, '
+                      'type below — typing always works offline.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 11.5,
@@ -185,7 +205,7 @@ class _OfflineHinglishScreenState extends State<OfflineHinglishScreen> {
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _sendTyped(),
                       decoration: InputDecoration(
-                        hintText: 'Type karo: "torch jalao"',
+                        hintText: 'Type: "Turn on the torch"',
                         isDense: true,
                         filled: true,
                         fillColor: const Color(0xFF131A2B),
@@ -216,7 +236,7 @@ class _OfflineHinglishScreenState extends State<OfflineHinglishScreen> {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Try karo',
+                'Try one',
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
@@ -224,7 +244,7 @@ class _OfflineHinglishScreenState extends State<OfflineHinglishScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final example in OfflineHinglishParser.exampleCommands)
+                  for (final example in _exampleCommands)
                     ActionChip(
                       label: Text(
                         example,
@@ -250,7 +270,7 @@ class _OfflineHinglishScreenState extends State<OfflineHinglishScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Aap: ${c.lastOfflineCommand}',
+                        'You: ${c.lastOfflineCommand}',
                         style: const TextStyle(
                           fontSize: 13,
                           color: Color(0xFFCBD5E1),
@@ -273,7 +293,7 @@ class _OfflineHinglishScreenState extends State<OfflineHinglishScreen> {
                               Icons.volume_off_rounded,
                               size: 16,
                             ),
-                            label: const Text('Bolna band karo'),
+                            label: const Text('Stop speaking'),
                           ),
                         ),
                     ],
@@ -282,8 +302,9 @@ class _OfflineHinglishScreenState extends State<OfflineHinglishScreen> {
               ],
               const SizedBox(height: 14),
               const Text(
-                'Safety offline bhi same hai: call se pehle confirm card '
-                'aayega, banking/UPI steps Rose nahi karegi.',
+                'Safety works the same offline: a confirmation card '
+                'appears before calls, and Rose will not perform '
+                'banking/UPI steps.',
                 style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
               ),
             ],
