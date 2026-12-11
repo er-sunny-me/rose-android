@@ -7,6 +7,7 @@ import 'injection_guard.dart';
 import 'morning_brief.dart';
 import 'research_service.dart';
 import 'vision_helper.dart';
+import 'xyz_ide.dart';
 
 typedef VideoFrameSender = Future<void> Function(String base64Jpeg);
 
@@ -829,6 +830,100 @@ class AgentTools {
           }
         },
         {
+          'name': 'xyz_run_command',
+          'description':
+              'Run a shell command inside Xyz.IDE (Mobile Code) Ubuntu Linux on this phone and return stdout/stderr/exit code. Use for coding work: git status/diff/log, ls, cat files, run tests/builds. Default workspace /root/projects. git push and destructive commands are hard-blocked.',
+          'parameters': {
+            'type': 'OBJECT',
+            'properties': {
+              'command': {'type': 'STRING'},
+              'workspace': {
+                'type': 'STRING',
+                'description':
+                    'Folder inside Ubuntu to run in (default /root/projects). Use the project folder, e.g. /root/projects/my-app.'
+              },
+              'timeoutSec': {
+                'type': 'INTEGER',
+                'description': 'Max seconds to wait (default 120, max 600).'
+              }
+            },
+            'required': ['command']
+          }
+        },
+        {
+          'name': 'xyz_coding_job',
+          'description':
+              'Start a headless coding-agent job inside Xyz.IDE Ubuntu (Claude Code / Antigravity agy / Codex / OpenCode / Kilo) and return a job id immediately. The job takes minutes; poll xyz_job_status, then show git diff. Activate the coding skill first (manage_skills) and follow it. Never claim done before job status says done.',
+          'parameters': {
+            'type': 'OBJECT',
+            'properties': {
+              'agent': {
+                'type': 'STRING',
+                'description':
+                    'claude_code, antigravity, codex, opencode, or kilo. Use the remembered choice; ask user only the first time.'
+              },
+              'prompt': {
+                'type': 'STRING',
+                'description':
+                    'Goal-mode brief: goal, acceptance criteria, constraints, do-not-touch list. Not vague.'
+              },
+              'workspace': {
+                'type': 'STRING',
+                'description':
+                    'Project folder inside Ubuntu (default /root/projects).'
+              }
+            },
+            'required': ['agent', 'prompt']
+          }
+        },
+        {
+          'name': 'xyz_job_status',
+          'description':
+              'Check coding job status/output by jobId, or list recent jobs when jobId is omitted.',
+          'parameters': {
+            'type': 'OBJECT',
+            'properties': {
+              'jobId': {'type': 'STRING'}
+            }
+          }
+        },
+        {
+          'name': 'xyz_open_terminal',
+          'description':
+              'Open a visible Xyz.IDE terminal session on screen, optionally starting a coding agent TUI (agent) or a command, so the user can watch/continue themselves.',
+          'parameters': {
+            'type': 'OBJECT',
+            'properties': {
+              'agent': {
+                'type': 'STRING',
+                'description':
+                    'Optional: claude_code, antigravity, codex, opencode, kilo.'
+              },
+              'command': {'type': 'STRING'},
+              'workspace': {'type': 'STRING'}
+            }
+          }
+        },
+        {
+          'name': 'manage_skills',
+          'description':
+              'List Rose skills or activate/deactivate one. Activating loads the skill guidance into your instructions. For any coding task, activate the "coding" skill first and follow it exactly.',
+          'parameters': {
+            'type': 'OBJECT',
+            'properties': {
+              'action': {
+                'type': 'STRING',
+                'description': 'list, activate, or deactivate'
+              },
+              'name': {
+                'type': 'STRING',
+                'description': 'Skill name, e.g. coding'
+              }
+            },
+            'required': ['action']
+          }
+        },
+        {
           'name': 'stop_voice_session',
           'description':
               'End Rose\'s active voice listening session and return smoothly to standby/wake-word mode. Call this whenever the user dismisses Rose herself ("bye", "goodbye", "band ho ja", "band ho jao", "khud ko band kar lo", "sunna band karo", "stop listening", "go to sleep", "exit"). NEVER call this to close other apps or turn off device hardware toggles like Wi-Fi/torch.',
@@ -880,6 +975,7 @@ typedef TriageNotificationsHandler = Future<Map<String, dynamic>> Function(
 
 class ToolExecutor {
   final DeviceBridge bridge;
+  late final XyzIdeService _xyz = XyzIdeService(bridge);
   final bool Function() shouldSendScreenshots;
   final VideoFrameSender sendVideoFrame;
   final String Function()? getApiKey;
@@ -1579,6 +1675,30 @@ class ToolExecutor {
         return ResearchService.fetchWebpage(
           url: args['url']?.toString() ?? '',
           tavilyApiKey: getTavilyApiKey?.call() ?? '',
+        );
+
+      case 'xyz_run_command':
+        return _xyz.runCommand(
+          command: args['command']?.toString() ?? '',
+          workspace: args['workspace']?.toString(),
+          timeoutSec: _toInt(args['timeoutSec'], fallback: 120),
+        );
+
+      case 'xyz_coding_job':
+        return _xyz.startCodingJob(
+          agent: args['agent']?.toString() ?? '',
+          prompt: args['prompt']?.toString() ?? '',
+          workspace: args['workspace']?.toString(),
+        );
+
+      case 'xyz_job_status':
+        return _xyz.jobStatus(args['jobId']?.toString());
+
+      case 'xyz_open_terminal':
+        return _xyz.openTerminal(
+          agent: args['agent']?.toString(),
+          command: args['command']?.toString(),
+          workspace: args['workspace']?.toString(),
         );
 
       case 'stop_voice_session':

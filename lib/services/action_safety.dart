@@ -244,7 +244,21 @@ class ActionSafety {
     'web_search',
     'fetch_webpage',
     'stop_voice_session',
+    'xyz_job_status',
+    'manage_skills',
   };
+
+  /// Rose never pushes code herself, in any mode.
+  static final RegExp _gitPushPattern = RegExp(
+    r'\bgit\b[^|;&\n]*\bpush\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _xyzDestructivePattern = RegExp(
+    r'(rm\s+-rf\s+/(\s|$|\*)|mkfs|dd\s+if=|shutdown|reboot|'
+    r'git\s+reset\s+--hard|git\s+clean\s+-[a-z]*f)',
+    caseSensitive: false,
+  );
 
   /// Connectivity / location changes: reversible, but they change device
   /// state in ways the user notices, so they ask first when the confirm
@@ -503,6 +517,39 @@ class ActionSafety {
           alwaysConfirm: true,
         );
 
+      case 'xyz_run_command':
+      case 'xyz_open_terminal':
+        final xyzCommand =
+            '${args['command']?.toString() ?? ''} ${args['agent']?.toString() ?? ''}';
+        if (_gitPushPattern.hasMatch(xyzCommand)) {
+          return decision(
+            ActionTier.blocked,
+            'Rose never runs git push herself. The user pushes manually '
+            'after seeing the diff.',
+          );
+        }
+        if (_xyzDestructivePattern.hasMatch(xyzCommand) ||
+            _destructiveShellPattern.hasMatch(xyzCommand)) {
+          return decision(
+            ActionTier.blocked,
+            'This Xyz.IDE command is destructive (delete/reset/shutdown).',
+          );
+        }
+        return decision(
+          ActionTier.confirm,
+          'Running a command inside Xyz.IDE Linux on this phone.',
+          alwaysConfirm: true,
+        );
+
+      case 'xyz_coding_job':
+        return decision(
+          ActionTier.confirm,
+          'Starting a coding agent (${args['agent'] ?? ''}) inside '
+          'Xyz.IDE. It will edit code in the workspace with '
+          'skip-permissions, so the user approves the exact brief first.',
+          alwaysConfirm: true,
+        );
+
       case 'control_camera_vision':
         if (args['enabled'] == true) {
           return decision(
@@ -556,6 +603,14 @@ class ActionSafety {
         return 'Delete reminder #${arg('id')}';
       case 'run_adb_shell':
         return 'Run ADB shell command: ${clip(arg('command'))}';
+      case 'xyz_run_command':
+        return 'Xyz.IDE me command chalao: ${clip(arg('command'))}';
+      case 'xyz_coding_job':
+        return 'Coding job (${arg('agent')}): ${clip(arg('prompt'), 200)}';
+      case 'xyz_open_terminal':
+        return 'Xyz.IDE terminal kholo'
+            '${arg('agent').isNotEmpty ? ' (${arg('agent')})' : ''}'
+            '${arg('command').isNotEmpty ? ': ${clip(arg('command'))}' : ''}';
       case 'send_pc_command':
         return 'Run PC command (${arg('action')}): ${clip(arg('command'))}';
       case 'open_app':
