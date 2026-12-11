@@ -833,6 +833,53 @@ class DeviceBridge {
     return res ?? {'ok': false};
   }
 
+  // ---- Xyz.IDE (Mobile Code) coding bridge ----
+
+  Future<Map<String, dynamic>> xyzStatus() async {
+    final res =
+        await _control.invokeMapMethod<String, dynamic>('xyzStatus');
+    return res ?? {'ok': false, 'installed': false, 'permissionGranted': false};
+  }
+
+  Future<Map<String, dynamic>> xyzRequestPermission() async {
+    final res = await _control
+        .invokeMapMethod<String, dynamic>('xyzRequestPermission');
+    return res ?? {'ok': false, 'installed': false, 'permissionGranted': false};
+  }
+
+  /// Run [script] with Xyz.IDE's bash in the background; resolves with
+  /// stdout/stderr/exitCode, or an error map (not installed, permission
+  /// denied, timeout — likely allow-external-apps off).
+  Future<Map<String, dynamic>> xyzRunCommand({
+    required String script,
+    String? workdir,
+    int timeoutMs = 120000,
+    String label = 'Rose coding',
+  }) async {
+    final res = await _control.invokeMapMethod<String, dynamic>(
+      'xyzRunCommand',
+      {
+        'script': script,
+        'workdir': workdir,
+        'timeoutMs': timeoutMs,
+        'label': label,
+      },
+    );
+    return res ?? {'ok': false, 'error': 'Xyz.IDE bridge se jawab nahi aaya.'};
+  }
+
+  Future<Map<String, dynamic>> xyzOpenTerminal({
+    required String script,
+    String? workdir,
+    String label = 'Rose coding',
+  }) async {
+    final res = await _control.invokeMapMethod<String, dynamic>(
+      'xyzOpenTerminal',
+      {'script': script, 'workdir': workdir, 'label': label},
+    );
+    return res ?? {'ok': false, 'error': 'Xyz.IDE bridge se jawab nahi aaya.'};
+  }
+
   Future<bool> saveSecureSecrets(Map<String, String> secrets) async {
     try {
       final res = await _control.invokeMethod<bool>(

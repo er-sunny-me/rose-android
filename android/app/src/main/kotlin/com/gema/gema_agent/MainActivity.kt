@@ -38,6 +38,7 @@ class MainActivity : FlutterActivity() {
         private const val EVENTS_CHANNEL = "com.gema.agent/events"
         private const val REQ_PERMISSIONS = 1001
         private const val REQ_ASSISTANT_ROLE = 1002
+        private const val REQ_XYZ_PERMISSION = 1003
         const val ACTION_ASSIST_WAKE = "com.gema.gema_agent.ASSIST_WAKE"
         const val ACTION_SILENT_CRON = "com.gema.gema_agent.SILENT_CRON"
         const val ACTION_DAILY_DIGEST = "com.gema.gema_agent.DAILY_DIGEST"
@@ -76,6 +77,7 @@ class MainActivity : FlutterActivity() {
 
     private var pendingPermResult: MethodChannel.Result? = null
     private var pendingRoleResult: MethodChannel.Result? = null
+    private var pendingXyzPermResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1113,6 +1115,36 @@ class MainActivity : FlutterActivity() {
                 val cmd = call.argument<String>("command") ?: ""
                 runAsync { privilegedController.runShell(cmd) }.invokeOnResult(result)
             }
+            // Xyz.IDE (Mobile Code) coding bridge — RUN_COMMAND API
+            "xyzStatus" -> result.success(XyzIdeBridge.status(applicationContext))
+            "xyzRequestPermission" -> {
+                if (XyzIdeBridge.hasPermission(applicationContext)) {
+                    result.success(XyzIdeBridge.status(applicationContext))
+                } else {
+                    pendingXyzPermResult = result
+                    ActivityCompat.requestPermissions(
+                        this,
+                        arrayOf(XyzIdeBridge.PERMISSION_RUN_COMMAND),
+                        REQ_XYZ_PERMISSION
+                    )
+                }
+            }
+            "xyzRunCommand" -> {
+                val script = call.argument<String>("script") ?: ""
+                val workdir = call.argument<String>("workdir")
+                val timeoutMs = (call.argument<Number>("timeoutMs")?.toLong())
+                    ?: 120_000L
+                val label = call.argument<String>("label") ?: "Rose coding"
+                XyzIdeBridge.runBackground(this, script, workdir, timeoutMs, label) { res ->
+                    result.success(res)
+                }
+            }
+            "xyzOpenTerminal" -> {
+                val script = call.argument<String>("script") ?: ""
+                val workdir = call.argument<String>("workdir")
+                val label = call.argument<String>("label") ?: "Rose coding"
+                result.success(XyzIdeBridge.openTerminal(this, script, workdir, label))
+            }
             "saveSecureSecrets" -> {
                 val raw = call.argument<Map<*, *>>("secrets") ?: emptyMap<Any, Any>()
                 val secrets = mutableMapOf<String, String>()
@@ -1229,6 +1261,10 @@ class MainActivity : FlutterActivity() {
         if (requestCode == REQ_PERMISSIONS) {
             pendingPermResult?.success(deviceController.getPermissionStatus())
             pendingPermResult = null
+        }
+        if (requestCode == REQ_XYZ_PERMISSION) {
+            pendingXyzPermResult?.success(XyzIdeBridge.status(applicationContext))
+            pendingXyzPermResult = null
         }
     }
 

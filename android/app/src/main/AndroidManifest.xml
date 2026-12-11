@@ -50,6 +50,10 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
+    <!-- Xyz.IDE (Mobile Code) coding bridge: RUN_COMMAND API.
+         Dangerous permission defined by com.xyzide; user grants once. -->
+    <uses-permission android:name="com.xyzide.permission.RUN_COMMAND" />
+
     <application
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
