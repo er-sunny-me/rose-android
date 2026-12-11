@@ -182,7 +182,7 @@ class AgentLinkClient {
   }
 
   /// POST /agent/task (or /agent/message), wait inline up to 20s,
-  /// then poll GET /agent/message/<id> until done/error or ~3 min.
+  /// then poll GET /agent/message/ID until done/error or ~3 min.
   static Future<Map<String, dynamic>> sendTask({
     required String url,
     required String text,

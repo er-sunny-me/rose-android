@@ -2,11 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rose_agent/main.dart';
 import 'package:rose_agent/models/agent_models.dart';
+import 'package:rose_agent/services/agent_link_client.dart';
 import 'package:rose_agent/services/agent_tools.dart';
 import 'package:rose_agent/services/device_bridge.dart';
 import 'package:rose_agent/services/inception_client.dart';
 import 'package:rose_agent/services/research_service.dart';
-import 'package:rose_agent/services/vision_helper.dart';
 
 class FakeDeviceBridge extends DeviceBridge {
   final List<String> calls = [];
@@ -129,25 +129,29 @@ void main() {
     expect(restored.pcBridgeToken, 'bridge-secret');
   });
 
-  test('PcBridgeClient restricts plaintext HTTP to local/LAN hosts', () {
+  test('AgentLinkClient restricts plaintext HTTP to local/LAN/tailnet hosts', () {
     expect(
-      PcBridgeClient.isAllowedBridgeUri(Uri.parse('http://192.168.1.10:8765')),
+      AgentLinkClient.isAllowedUri(Uri.parse('http://192.168.1.10:8765')),
       true,
     );
     expect(
-      PcBridgeClient.isAllowedBridgeUri(Uri.parse('http://10.0.0.5:8765')),
+      AgentLinkClient.isAllowedUri(Uri.parse('http://10.0.0.5:8765')),
       true,
     );
     expect(
-      PcBridgeClient.isAllowedBridgeUri(Uri.parse('http://localhost:8765')),
+      AgentLinkClient.isAllowedUri(Uri.parse('http://100.117.140.80:8767')),
       true,
     );
     expect(
-      PcBridgeClient.isAllowedBridgeUri(Uri.parse('https://rose.example.com')),
+      AgentLinkClient.isAllowedUri(Uri.parse('http://localhost:8765')),
       true,
     );
     expect(
-      PcBridgeClient.isAllowedBridgeUri(Uri.parse('http://example.com')),
+      AgentLinkClient.isAllowedUri(Uri.parse('https://rose.example.com')),
+      true,
+    );
+    expect(
+      AgentLinkClient.isAllowedUri(Uri.parse('http://example.com')),
       false,
     );
   });
