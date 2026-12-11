@@ -95,6 +95,11 @@ class SafetyDecision {
   /// off. In Safe mode everything asks; in Full Access nothing asks.
   final bool alwaysConfirm;
 
+  /// Credential use asks in EVERY mode, Full Access included. The
+  /// secret itself never reaches the model; the confirm card is the
+  /// user's consent for Rose to fill it natively.
+  final bool confirmInEveryMode;
+
   final SafetyCategory category;
 
   const SafetyDecision({
@@ -103,6 +108,7 @@ class SafetyDecision {
     required this.reason,
     required this.summary,
     this.alwaysConfirm = false,
+    this.confirmInEveryMode = false,
     this.category = SafetyCategory.system,
   });
 
@@ -112,6 +118,7 @@ class SafetyDecision {
   /// is unaffected by mode: it never runs, Full Access included.
   bool needsConfirmation(SafetyPreferences prefs) {
     if (tier != ActionTier.confirm) return false;
+    if (confirmInEveryMode) return true;
     return switch (prefs.mode) {
       SafetyMode.safe => true,
       SafetyMode.fullAccess => false,
@@ -225,6 +232,7 @@ class ActionSafety {
     'get_morning_brief',
     'triage_notifications',
     'list_macros',
+    'list_credentials',
     'mcp_list_tools',
     // run_macro is safe at this layer because the macro replay engine
     // itself asks once when any step is confirm-tier and refuses
@@ -277,6 +285,7 @@ class ActionSafety {
       ActionTier tier,
       String reason, {
       bool alwaysConfirm = false,
+      bool confirmInEveryMode = false,
       SafetyCategory category = SafetyCategory.system,
     }) => SafetyDecision(
       toolName: toolName,
@@ -284,6 +293,7 @@ class ActionSafety {
       reason: reason,
       summary: summary,
       alwaysConfirm: alwaysConfirm,
+      confirmInEveryMode: confirmInEveryMode,
       category: category,
     );
 
@@ -335,7 +345,11 @@ class ActionSafety {
                   r'\b(otp|pin|code|password)\b',
                   caseSensitive: false,
                 ).hasMatch(query));
-        if (looksLikeCode || _otpInTextPattern.hasMatch(text)) {
+        final passwordField = RegExp(
+          r'\b(password|passwd|pwd)\b',
+          caseSensitive: false,
+        ).hasMatch(query);
+        if (passwordField || looksLikeCode || _otpInTextPattern.hasMatch(text)) {
           return decision(
             ActionTier.blocked,
             'Rose never types OTPs, UPI PINs or passwords. '
@@ -468,6 +482,19 @@ class ActionSafety {
           alwaysConfirm: true,
         );
 
+      case 'use_credential':
+        // Filling a saved login. Confirm in every Safety Mode; the
+        // controller may downgrade only for a per-entry trusted app
+        // while the vault session is unlocked. Native side still
+        // enforces exact package/domain match (anti-phishing).
+        return decision(
+          ActionTier.confirm,
+          'Saved login bharna hai. Password Rose ko dikhta nahi, '
+          'seedha field me bharta hai.',
+          alwaysConfirm: true,
+          confirmInEveryMode: true,
+        );
+
       case 'mcp_call_tool':
         // The controller refines this with McpExternalSafety (trusted
         // tools, blocked payment/OTP patterns). Default: always ask.
@@ -566,6 +593,12 @@ class ActionSafety {
         return 'Open app: ${arg('app')}';
       case 'run_macro':
         return 'Run macro: ${arg('name')}';
+      case 'use_credential':
+        final title = arg('title').isNotEmpty ? arg('title') : arg('entryId');
+        return title.isEmpty
+            ? 'Is app ka saved login bharo (${arg('field')}) '
+                  '(password dikhega nahi)'
+            : '"$title" ka ${arg('field')} bharo (password dikhega nahi)';
       case 'mcp_call_tool':
         return 'MCP tool chalao: ${arg('server')} → ${arg('tool')}';
       case 'open_url':

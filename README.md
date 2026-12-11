@@ -159,6 +159,21 @@ Camera dikhao, Rose Hinglish me batayegi — **ek photo, ek jawab**. Live stream
 
 ---
 
+## Credential Locker (Update 9)
+
+Password vault jo Rose **use karegi, dekhegi nahi**. Secrets native Kotlin vault me rehte hain (`CredentialVault.kt`): random 32-byte vault key, entries AES-256-GCM encrypted at rest, key master-password (PBKDF2-HMAC-SHA256, 310k iterations) aur optional biometric-bound Android Keystore key se wrapped. Dart/UI/agent layer ko sirf metadata milta hai — entry id, title, app package, domain, masked username hint. Password values LLM context, tool results, transcript, action log, memory, MCP, handoff ya memory-backup me kabhi nahi jate.
+
+- **Unlock**: master password aur/ya biometric (BiometricPrompt). Session auto-lock default 2 minute (1–30 configurable), screen-off par turant lock, locker screen background hone par bhi lock. 5 galat master password = 60 second lockout. **Master password bhool gaye to recovery nahi hai** — UI me saaf likha hai.
+- **Entries**: title, app package(s), domain(s), username, password, optional authenticator (TOTP) secret, note, trusted flag. Add/edit/delete unlock ke peeche, search title/app/domain se, `FLAG_SECURE` (screenshot/recents preview band). Password reveal sirf biometric re-auth ke baad, 15 second auto-hide. Copy username/password/TOTP native clipboard se, sensitive-clip flag (Android 13+) + 30 second auto-clear.
+- **Agent fill bina dekhe**: `list_credentials` (metadata only) aur `use_credential` (entry id ya current app/domain match). Confirm card me sirf entry title + field dikhta hai, secret nahi. Fill native Accessibility `ACTION_SET_TEXT` se focused field me (paste fallback + clipboard clear), result sirf `{filled, entryTitle, field}`. TOTP code native banta hai, agent ko kabhi nahi milta. Offline bhi: *"password bhar do"*, *"mere passwords batao"* (sirf titles).
+- **Anti-phishing**: fill sirf tab jab current app package ya browser domain entry se exact match kare (registered domain ke subdomain allowed). Mismatch = Hinglish warning ke saath refuse, agent override nahi kar sakta — user vault UI se biometric ke baad manually copy kar sakta hai. Bina package/domain wali entry agent-fill nahi hoti. OTP/PIN/CVV/payment fields me kabhi fill nahi — locker sirf login ke liye hai, blocked tiers waise ke waise.
+- **Safety**: `use_credential` har Safety Mode me confirm-tier hai, **Full Access me bhi**. Per-entry "trusted app" on karne par sirf unlocked session me confirm skip hota hai. Macro step sirf entry id reference karta hai, secret kabhi macro JSON me nahi, aur macro preapproval credential confirm skip nahi karti. MCP/handoff par credential tools kabhi expose nahi hote. Vault Update 6 memory backup se bahar hai; iska alag password-encrypted export/import hai (merge/replace, galat password = saaf error, aadha import kabhi nahi).
+- **Generator + health**: mazboot ya pronounceable ("yaad rakhne wala") password generator strength meter ke saath; health check kamzor/duplicate passwords ke sirf titles dikhata hai, values kabhi nahi.
+
+**Demo it:** Home → Credential Locker → master password set karo → ek login add karo (title + app package zaroor, jaise YouTube + `com.google.android.youtube`) → locker unlock rakho, us app ki login screen kholo, password field tap karo, bolo *"Hey Rose, password bhar do"* — confirm card aayega (password nahi dikhega), Allow karo, field bhar jayega. Phir kisi dusri app me wahi bolo — Rose mismatch warning dekar mana kar degi. Transcript/actions log kholo: password kahin nahi milega. Biometric bina wale phone par master password se sab chalta hai (reveal/copy-password ke liye biometric chahiye); browser domain pehchan best-effort hai — domain na mile to fill refuse hota hai, galat jagah kabhi nahi bharta.
+
+---
+
 ## Project Structure
 
 ```text

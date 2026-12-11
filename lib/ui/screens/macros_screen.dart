@@ -723,6 +723,7 @@ class _StepEditorDialogState extends State<_StepEditorDialog> {
   String _mode = 'normal';
   bool _enabled = true;
   bool _submit = false;
+  String _credentialField = 'password';
 
   @override
   void initState() {
@@ -735,6 +736,7 @@ class _StepEditorDialogState extends State<_StepEditorDialog> {
         MacroStepType.tapElement => s?.query ?? '',
         MacroStepType.typeText || MacroStepType.speak => s?.text ?? '',
         MacroStepType.openSettings => s?.section ?? 'wifi',
+        MacroStepType.useCredential => s?.credentialId ?? '',
         _ => '',
       },
     );
@@ -750,6 +752,7 @@ class _StepEditorDialogState extends State<_StepEditorDialog> {
     _mode = s?.mode ?? 'normal';
     _enabled = s?.enabled ?? true;
     _submit = s?.submit ?? false;
+    _credentialField = s?.credentialField ?? 'password';
   }
 
   @override
@@ -765,6 +768,8 @@ class _StepEditorDialogState extends State<_StepEditorDialog> {
     MacroStepType.typeText => 'Likha jaane wala text',
     MacroStepType.speak => 'Rose kya bole',
     MacroStepType.openSettings => 'Settings section (wifi, bluetooth, dnd...)',
+    MacroStepType.useCredential =>
+        'Locker entry ID (khaali = is app ka login)',
     _ => 'Value',
   };
 
@@ -773,7 +778,8 @@ class _StepEditorDialogState extends State<_StepEditorDialog> {
     MacroStepType.tapElement ||
     MacroStepType.typeText ||
     MacroStepType.speak ||
-    MacroStepType.openSettings => true,
+    MacroStepType.openSettings ||
+    MacroStepType.useCredential => true,
     _ => false,
   };
 
@@ -806,6 +812,8 @@ class _StepEditorDialogState extends State<_StepEditorDialog> {
           ? (number?.round() ?? 50).clamp(0, 100)
           : null,
       mode: _mode,
+      credentialId: _type == MacroStepType.useCredential ? value : '',
+      credentialField: _credentialField,
       xRatio: widget.initial?.xRatio,
       yRatio: widget.initial?.yRatio,
     );
@@ -901,6 +909,34 @@ class _StepEditorDialogState extends State<_StepEditorDialog> {
                   DropdownMenuItem(value: 'silent', child: Text('Silent')),
                 ],
                 onChanged: (v) => setState(() => _mode = v ?? 'normal'),
+              ),
+            ],
+            if (_type == MacroStepType.useCredential) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _credentialField,
+                decoration: const InputDecoration(
+                  labelText: 'Kaunsa field bharna hai',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'username', child: Text('Username')),
+                  DropdownMenuItem(value: 'password', child: Text('Password')),
+                  DropdownMenuItem(
+                    value: 'totp',
+                    child: Text('Authenticator code'),
+                  ),
+                ],
+                onChanged: (v) =>
+                    setState(() => _credentialField = v ?? 'password'),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'Password macro me save nahi hota — sirf entry ID. '
+                  'Chalne par confirm card aayega.',
+                  style: TextStyle(fontSize: 12),
+                ),
               ),
             ],
             if (_type == MacroStepType.torch)

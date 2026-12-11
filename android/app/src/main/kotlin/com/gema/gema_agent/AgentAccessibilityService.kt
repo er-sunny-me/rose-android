@@ -703,6 +703,148 @@ class AgentAccessibilityService : AccessibilityService() {
         }
     }
 
+    // ------------------------------------------------ Credential Locker
+
+    fun currentForegroundPackage(): String {
+        val rootPkg = rootInActiveWindow?.packageName?.toString()
+        return if (!rootPkg.isNullOrBlank()) rootPkg else currentPackageName
+    }
+
+    /** Best-effort browser domain from the URL bar. Empty when the
+     * foreground app is not a known browser or no URL is visible —
+     * the vault then refuses domain-based fill (anti-phishing). */
+    fun currentBrowserDomain(): String {
+        val browsers = setOf(
+            "com.android.chrome", "com.chrome.beta", "com.chrome.dev",
+            "org.mozilla.firefox", "org.mozilla.fenix",
+            "com.microsoft.emmx", "com.opera.browser", "com.opera.mini.native",
+            "com.brave.browser", "com.sec.android.app.sbrowser",
+            "com.duckduckgo.mobile.android", "com.vivaldi.browser"
+        )
+        if (currentForegroundPackage() !in browsers) return ""
+        val domainPattern = Regex(
+            """^(?:https?://)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/:?#].*)?$""",
+            RegexOption.IGNORE_CASE
+        )
+        var fallback = ""
+        fun scan(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || depth > 14) return
+            val resId = node.viewIdResourceName?.lowercase() ?: ""
+            val text = node.text?.toString()?.trim() ?: ""
+            if (text.isNotEmpty()) {
+                val match = domainPattern.matchEntire(text)
+                if (match != null) {
+                    val domain = match.groupValues[1].lowercase()
+                    if (resId.contains("url") || resId.contains("address") ||
+                        resId.contains("omnibox") || resId.contains("location")
+                    ) {
+                        fallback = domain
+                        return
+                    }
+                    if (fallback.isEmpty()) fallback = domain
+                }
+            }
+            for (i in 0 until node.childCount) scan(node.getChild(i), depth + 1)
+        }
+        for (root in collectWindowRoots()) scan(root, 0)
+        return fallback
+    }
+
+    /**
+     * Fill a credential into the focused (or first suitable) editable
+     * field. The secret arrives from CredentialVault natively and is
+     * NEVER returned in the callback — only ok/error. Refuses
+     * OTP/PIN/CVV/transaction fields: locker is login-only.
+     */
+    fun fillCredentialField(
+        secret: String,
+        field: String,
+        callback: (Boolean, String?) -> Unit
+    ) {
+        val dangerous = Regex(
+            """\b(otp|one[- ]time|upi\s*pin|mpin|cvv|transaction|payment\s*pin|atm\s*pin)\b""",
+            RegexOption.IGNORE_CASE
+        )
+        fun nodeLabel(node: AccessibilityNodeInfo): String = listOfNotNull(
+            node.hintText?.toString(),
+            node.contentDescription?.toString(),
+            node.viewIdResourceName
+        ).joinToString(" ")
+
+        fun suitable(node: AccessibilityNodeInfo): Boolean {
+            if (!node.isEditable || !node.isVisibleToUser || !node.isEnabled) {
+                return false
+            }
+            if (dangerous.containsMatchIn(nodeLabel(node))) return false
+            return when (field) {
+                "password" -> node.isPassword
+                "username" -> !node.isPassword
+                "totp" -> true
+                else -> false
+            }
+        }
+
+        fun findSuitable(node: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
+            if (node == null || depth > 16) return null
+            if (suitable(node)) return node
+            for (i in 0 until node.childCount) {
+                findSuitable(node.getChild(i), depth + 1)?.let { return it }
+            }
+            return null
+        }
+
+        var target: AccessibilityNodeInfo? = null
+        val focused = rootInActiveWindow
+            ?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if (focused != null && suitable(focused)) {
+            target = focused
+        } else {
+            for (root in collectWindowRoots()) {
+                target = findSuitable(root, 0)
+                if (target != null) break
+            }
+        }
+        if (target == null) {
+            callback(
+                false,
+                "Login wala field nahi mila. Pehle username/password field par tap karo"
+            )
+            return
+        }
+        if (dangerous.containsMatchIn(nodeLabel(target))) {
+            callback(false, "Ye OTP/PIN wala field hai, locker yahan fill nahi karta")
+            return
+        }
+
+        target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val args = Bundle().apply {
+            putCharSequence(
+                AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                secret
+            )
+        }
+        var ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        if (!ok) {
+            // Clipboard paste fallback, cleared right after.
+            val clipboard =
+                getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("rose_credential", secret))
+            ok = target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            mainHandler.postDelayed({
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        clipboard.clearPrimaryClip()
+                    } else {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+                    }
+                } catch (_: Throwable) {
+                }
+            }, 1500L)
+        }
+        callback(ok, if (ok) null else "Field me fill nahi ho paya")
+    }
+
     fun performGlobalKey(action: String): Boolean {
         val code = when (action.lowercase()) {
             "back" -> GLOBAL_ACTION_BACK

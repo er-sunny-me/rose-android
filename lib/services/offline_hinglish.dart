@@ -38,6 +38,8 @@ enum OfflineIntent {
   handoffRingStop,
   vision,
   visionScreen,
+  credentialFill,
+  credentialList,
   help,
   unknown,
 }
@@ -77,7 +79,9 @@ class OfflineCommand {
   /// Calls must never happen silently offline: they route through the
   /// make_call tool, which is confirm-tier in ActionSafety.
   bool get needsConfirmation =>
-      intent == OfflineIntent.call || intent == OfflineIntent.memoryForget;
+      intent == OfflineIntent.call ||
+      intent == OfflineIntent.memoryForget ||
+      intent == OfflineIntent.credentialFill;
 }
 
 class OfflineHinglishParser {
@@ -282,6 +286,30 @@ class OfflineHinglishParser {
             ? 'Kya bhejun PC par? Example: "PC par bhej do '
                   'https://example.com" ya koi note bolo.'
             : null,
+      );
+    }
+
+    // Credential Locker (Update 9): fill saved login natively.
+    // The secret never enters this parser or the agent context.
+    if (phrase('mere passwords') ||
+        phrase('saved login batao') ||
+        phrase('locker me kya hai') ||
+        phrase('credentials batao')) {
+      return make(OfflineIntent.credentialList, toolName: 'list_credentials');
+    }
+    if ((has('password') || has('login') || has('username') ||
+            phrase('authenticator code') || phrase('totp code')) &&
+        hasAny(['bhar', 'bharo', 'daal', 'daalo', 'lagao', 'karo', 'kar'])) {
+      final field = phrase('authenticator code') || phrase('totp code')
+          ? 'totp'
+          : has('username')
+          ? 'username'
+          : 'password';
+      return make(
+        OfflineIntent.credentialFill,
+        toolName: 'use_credential',
+        toolArgs: {'field': field},
+        slots: {'field': field},
       );
     }
 

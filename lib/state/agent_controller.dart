@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/agent_models.dart';
 import '../services/action_safety.dart';
+import '../services/credential_locker.dart';
 import '../services/agent_tools.dart';
 import '../services/injection_guard.dart';
 import '../services/handoff.dart';
@@ -274,6 +275,12 @@ class AgentController extends ChangeNotifier {
   String? _lastOfflineResponse;
   Timer? _connectivityTimer;
   List<RoseMacro> _recordedMacros = [];
+
+  // Credential Locker metadata cache (never secrets).
+  bool _vaultExists = false;
+  bool _vaultUnlocked = false;
+  int _vaultEntryCount = 0;
+  List<CredentialMeta> _credentialMeta = [];
   String? _runningMacroId;
   String? _macroProgress;
   MacroCancelToken? _macroCancelToken;
@@ -387,6 +394,9 @@ class AgentController extends ChangeNotifier {
         question,
       ),
       onVisionScreenSummary: (query) => visionScreenSummaryForAgent(query),
+      onListCredentials: listCredentialsForAgent,
+      onUseCredential: useCredentialForAgent,
+      classifyUseCredential: classifyUseCredential,
       onTriageNotifications: (limit, includePromo) async {
         final notifications = await _recentNotifications(limit);
         final triage = NotificationTriage.triage(
@@ -434,6 +444,11 @@ class AgentController extends ChangeNotifier {
   String? get lastOfflineCommand => _lastOfflineCommand;
   String? get lastOfflineResponse => _lastOfflineResponse;
   List<RoseMacro> get recordedMacros => List.unmodifiable(_recordedMacros);
+  bool get vaultExists => _vaultExists;
+  bool get vaultUnlocked => _vaultUnlocked;
+  int get vaultEntryCount => _vaultEntryCount;
+  List<CredentialMeta> get credentialMeta =>
+      List.unmodifiable(_credentialMeta);
   String? get runningMacroId => _runningMacroId;
   String? get macroProgress => _macroProgress;
   bool get macroRecording => _macroRecording;
@@ -548,6 +563,7 @@ class AgentController extends ChangeNotifier {
     await loadMcpState();
     await loadHandoffState();
     await loadVisionHistory();
+    await refreshVaultState();
     await _syncNativeMercuryPrefs();
     await refreshPermissions();
     await refreshConnectivity();
@@ -2257,10 +2273,234 @@ class AgentController extends ChangeNotifier {
             : 'Theek hai, bhool gayi: $forgotten';
       case OfflineIntent.memorySave:
         return 'Yaad kar liya: ${command.slots['content']}';
+      case OfflineIntent.credentialFill:
+        final title = result['entryTitle']?.toString() ?? '';
+        return title.isEmpty
+            ? 'Login bhar diya — password mujhe dikha hi nahi.'
+            : '"$title" ka login bhar diya — password mujhe dikha hi nahi.';
+      case OfflineIntent.credentialList:
+        final entries = ((result['entries'] as List?) ?? [])
+            .whereType<Map>()
+            .toList();
+        if (entries.isEmpty) {
+          return 'Locker me abhi koi login saved nahi hai, ya locker band hai.';
+        }
+        return 'Locker me ye logins hain: '
+            '${entries.map((e) => e['title']).join(', ')}. '
+            'Passwords main kabhi nahi dekh sakti.';
       default:
         return 'Ho gaya.';
     }
   }
+
+  // ---- Credential Locker (Update 9) -----------------------------------
+  //
+  // Secrets stay in the native vault. This layer only caches metadata
+  // (titles, registered apps/domains, masked username) for the confirm
+  // card and trusted-entry classification. Agent tool results contain
+  // metadata or {filled, entryTitle} — never a secret.
+
+  Future<void> refreshVaultState() async {
+    try {
+      final status = await _bridge.vaultStatus();
+      _vaultExists = status['exists'] == true;
+      _vaultUnlocked = status['unlocked'] == true;
+      _vaultEntryCount = (status['entryCount'] as num?)?.toInt() ?? 0;
+      if (_vaultUnlocked) {
+        final listed = await _bridge.vaultList();
+        _credentialMeta = ((listed['entries'] as List?) ?? [])
+            .whereType<Map>()
+            .map(CredentialMeta.fromMap)
+            .toList();
+      } else {
+        _credentialMeta = [];
+      }
+    } catch (_) {
+      _vaultUnlocked = false;
+      _credentialMeta = [];
+    }
+    notifyListeners();
+  }
+
+  Future<Map<String, dynamic>> listCredentialsForAgent() async {
+    await refreshVaultState();
+    if (!_vaultExists) {
+      return {
+        'ok': false,
+        'error': 'Credential Locker bana hi nahi hai. User ko bolo Rose '
+            'app me Credential Locker kholkar master password set kare',
+      };
+    }
+    if (!_vaultUnlocked) {
+      return {
+        'ok': false,
+        'locked': true,
+        'entryCount': _vaultEntryCount,
+        'error': 'Credential Locker band hai. User ko bolo pehle app me '
+            'unlock kare. Passwords tumhe kabhi nahi dikhenge',
+      };
+    }
+    return {
+      'ok': true,
+      'entries': _credentialMeta.map((e) => e.toAgentJson()).toList(),
+      'count': _credentialMeta.length,
+      'note': 'Metadata only. Use use_credential to fill; the secret '
+          'never reaches you.',
+    };
+  }
+
+  Future<Map<String, dynamic>> useCredentialForAgent(
+    String entryId,
+    String field,
+  ) async {
+    final result = await _bridge.vaultFill(entryId, field);
+    await refreshVaultState();
+    // Native result is {ok, filled, entryTitle, field, error} by
+    // construction; strip anything unexpected before the model sees it.
+    return {
+      'ok': result['ok'] == true,
+      'filled': result['filled'] == true,
+      if (result['entryTitle'] != null) 'entryTitle': result['entryTitle'],
+      'field': field,
+      if (result['locked'] == true) 'locked': true,
+      if (result['mismatch'] == true) 'mismatch': true,
+      if (result['error'] != null) 'error': result['error'].toString(),
+    };
+  }
+
+  /// Confirm in every mode, except a per-entry trusted login while the
+  /// vault session is unlocked (user opted in per entry in the locker).
+  SafetyDecision classifyUseCredential(String entryId, String field) {
+    final meta = _credentialMeta.where((e) => e.id == entryId).firstOrNull;
+    final title = meta?.title ?? '';
+    if (meta != null && meta.trusted && _vaultUnlocked) {
+      return SafetyDecision(
+        toolName: 'use_credential',
+        tier: ActionTier.safe,
+        reason: 'Trusted entry, vault unlocked hai.',
+        summary: '"$title" ka $field bharo (trusted)',
+      );
+    }
+    return SafetyDecision(
+      toolName: 'use_credential',
+      tier: ActionTier.confirm,
+      reason: 'Saved login bharna hai. Password Rose ko dikhta nahi, '
+          'seedha field me bharta hai.',
+      summary: title.isEmpty
+          ? 'Is app ka saved login bharo ($field)'
+          : '"$title" ka $field bharo (password dikhega nahi)',
+      alwaysConfirm: true,
+      confirmInEveryMode: true,
+    );
+  }
+
+  // Vault UI passthroughs. vaultRevealForUi is the ONLY path where a
+  // secret reaches Dart, gated natively by fresh biometric; it is not
+  // wired to any agent tool.
+  Future<Map<String, dynamic>> vaultStatusUi() => _bridge.vaultStatus();
+  Future<Map<String, dynamic>> vaultCreateUi(String master) async {
+    final res = await _bridge.vaultCreate(master);
+    await refreshVaultState();
+    return res;
+  }
+
+  Future<Map<String, dynamic>> vaultUnlockMasterUi(String master) async {
+    final res = await _bridge.vaultUnlockMaster(master);
+    await refreshVaultState();
+    return res;
+  }
+
+  Future<Map<String, dynamic>> vaultUnlockBiometricUi() async {
+    final auth = await _bridge.authenticateBiometric(
+      'Credential Locker unlock karo',
+    );
+    if (auth['ok'] != true) return auth;
+    final res = await _bridge.vaultUnlockBiometric();
+    await refreshVaultState();
+    return res;
+  }
+
+  Future<Map<String, dynamic>> vaultEnableBiometricUi() async {
+    final auth = await _bridge.authenticateBiometric(
+      'Biometric unlock on karne ke liye confirm karo',
+    );
+    if (auth['ok'] != true) return auth;
+    return _bridge.vaultEnableBiometric();
+  }
+
+  Future<Map<String, dynamic>> vaultDisableBiometricUi() =>
+      _bridge.vaultDisableBiometric();
+
+  Future<void> vaultLockUi() async {
+    await _bridge.vaultLock();
+    await refreshVaultState();
+  }
+
+  Future<Map<String, dynamic>> vaultSetAutoLockUi(int minutes) =>
+      _bridge.vaultSetAutoLock(minutes);
+
+  Future<List<CredentialMeta>> vaultEntriesUi() async {
+    final listed = await _bridge.vaultList(includeUsername: true);
+    return ((listed['entries'] as List?) ?? [])
+        .whereType<Map>()
+        .map(CredentialMeta.fromMap)
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> vaultUpsertUi(
+    Map<String, dynamic> entry,
+  ) async {
+    final res = await _bridge.vaultUpsert(entry);
+    await refreshVaultState();
+    return res;
+  }
+
+  Future<Map<String, dynamic>> vaultDeleteUi(String id) async {
+    final res = await _bridge.vaultDelete(id);
+    await refreshVaultState();
+    return res;
+  }
+
+  Future<Map<String, dynamic>> vaultRevealForUi(String id) async {
+    final auth = await _bridge.authenticateBiometric(
+      'Password dekhne ke liye confirm karo',
+    );
+    if (auth['ok'] != true) return auth;
+    return _bridge.vaultReveal(id);
+  }
+
+  Future<Map<String, dynamic>> vaultCopyFieldUi(
+    String id,
+    String field,
+  ) async {
+    if (field != 'username') {
+      final auth = await _bridge.authenticateBiometric(
+        'Copy karne ke liye confirm karo',
+      );
+      if (auth['ok'] != true) return auth;
+    }
+    return _bridge.vaultCopyField(id, field);
+  }
+
+  Future<Map<String, dynamic>> vaultHealthUi() => _bridge.vaultHealth();
+  Future<Map<String, dynamic>> vaultExportUi(String password) =>
+      _bridge.vaultExport(password);
+  Future<Map<String, dynamic>> vaultImportUi(
+    String envelope,
+    String password, {
+    bool replace = false,
+  }) async {
+    final res = await _bridge.vaultImport(
+      envelope,
+      password,
+      replace: replace,
+    );
+    await refreshVaultState();
+    return res;
+  }
+
+  Future<void> setSecureScreenUi(bool enabled) =>
+      _bridge.setSecureScreen(enabled);
 
   // ---- MCP client + LAN server (Update 5) -----------------------------
   //

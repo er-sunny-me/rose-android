@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/agent_models.dart';
 import '../../state/agent_controller.dart';
 import '../widgets/voice_orb.dart';
+import 'credential_locker_screen.dart';
 import 'handoff_screen.dart';
 import 'macros_screen.dart';
 import 'mcp_screen.dart';
@@ -866,6 +867,92 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                               builder: (_) => VisionScreen(controller: c),
                             ),
                           );
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
+                  // Credential Locker card (Update 9)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Material(
+                      color: const Color(0xFF131A2B),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: c.vaultUnlocked
+                              ? const Color(0xFF34D399)
+                              : const Color(0xFF283548),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: Icon(
+                          c.vaultUnlocked
+                              ? Icons.lock_open_rounded
+                              : Icons.lock_rounded,
+                          color: c.vaultUnlocked
+                              ? const Color(0xFF34D399)
+                              : const Color(0xFFFBBF24),
+                        ),
+                        title: Row(
+                          children: [
+                            const Text(
+                              'Credential Locker',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: c.vaultUnlocked
+                                    ? const Color(0xFF34D399)
+                                    : const Color(0xFF334155),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                !c.vaultExists
+                                    ? 'SETUP'
+                                    : c.vaultUnlocked
+                                    ? 'UNLOCKED'
+                                    : 'LOCKED',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: c.vaultUnlocked
+                                      ? const Color(0xFF052E1B)
+                                      : const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        subtitle: Text(
+                          !c.vaultExists
+                              ? 'Passwords save karo — Rose bharegi, dekhegi nahi'
+                              : '${c.vaultEntryCount} logins saved — '
+                                    '"password bhar do" bolo',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Color(0xFF64748B),
+                        ),
+                        onTap: () async {
+                          await Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  CredentialLockerScreen(controller: c),
+                            ),
+                          );
+                          await c.refreshVaultState();
                         },
                       ),
                     ),

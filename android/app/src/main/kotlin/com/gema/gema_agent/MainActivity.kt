@@ -87,6 +87,21 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleAssistIntent(intent)
+        // Credential Locker: screen band hote hi vault lock.
+        try {
+            registerReceiver(
+                object : android.content.BroadcastReceiver() {
+                    override fun onReceive(
+                        context: android.content.Context?,
+                        intent: Intent?
+                    ) {
+                        CredentialVault.lock()
+                    }
+                },
+                android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)
+            )
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -426,6 +441,99 @@ class MainActivity : FlutterActivity() {
                 val reason = call.argument<String>("reason") ?: "Confirm sensitive financial action"
                 runBiometricAuth(reason, result)
             }
+            // Credential Locker (Update 9). Secrets stay native: Dart
+            // only sends ids/fields and receives metadata or booleans.
+            "vaultStatus" -> result.success(CredentialVault.status(applicationContext))
+            "vaultCreate" -> {
+                val master = call.argument<String>("masterPassword") ?: ""
+                runAsync { CredentialVault.create(applicationContext, master) }
+                    .invokeOnResult(result)
+            }
+            "vaultUnlockMaster" -> {
+                val master = call.argument<String>("masterPassword") ?: ""
+                runAsync {
+                    CredentialVault.unlockWithMaster(applicationContext, master)
+                }.invokeOnResult(result)
+            }
+            "vaultUnlockBiometric" ->
+                result.success(CredentialVault.unlockWithBiometric(applicationContext))
+            "vaultEnableBiometric" ->
+                result.success(CredentialVault.enableBiometric(applicationContext))
+            "vaultDisableBiometric" ->
+                result.success(CredentialVault.disableBiometric(applicationContext))
+            "vaultLock" -> {
+                CredentialVault.lock()
+                result.success(mapOf("ok" to true, "unlocked" to false))
+            }
+            "vaultSetAutoLock" -> {
+                val minutes = call.argument<Int>("minutes") ?: 2
+                result.success(
+                    CredentialVault.setAutoLockMinutes(applicationContext, minutes)
+                )
+            }
+            "vaultList" -> {
+                val includeUsername = call.argument<Boolean>("includeUsername") ?: false
+                result.success(
+                    CredentialVault.listMetadata(applicationContext, includeUsername)
+                )
+            }
+            "vaultUpsert" -> {
+                @Suppress("UNCHECKED_CAST")
+                val entry = (call.arguments as? Map<String, Any?>) ?: emptyMap()
+                result.success(CredentialVault.upsert(applicationContext, entry))
+            }
+            "vaultDelete" -> {
+                val id = call.argument<String>("id") ?: ""
+                result.success(CredentialVault.delete(applicationContext, id))
+            }
+            "vaultReveal" -> {
+                val id = call.argument<String>("id") ?: ""
+                result.success(CredentialVault.reveal(applicationContext, id))
+            }
+            "vaultCopyField" -> {
+                val id = call.argument<String>("id") ?: ""
+                val field = call.argument<String>("field") ?: "password"
+                result.success(
+                    CredentialVault.copyField(applicationContext, id, field)
+                )
+            }
+            "vaultFill" -> {
+                val id = call.argument<String>("id") ?: ""
+                val field = call.argument<String>("field") ?: "password"
+                CredentialVault.fillForAgent(applicationContext, id, field) { res ->
+                    mainHandler.post { result.success(res) }
+                }
+            }
+            "vaultHealth" ->
+                result.success(CredentialVault.health(applicationContext))
+            "vaultExport" -> {
+                val password = call.argument<String>("password") ?: ""
+                runAsync {
+                    CredentialVault.exportVault(applicationContext, password)
+                }.invokeOnResult(result)
+            }
+            "vaultImport" -> {
+                val envelope = call.argument<String>("envelope") ?: ""
+                val password = call.argument<String>("password") ?: ""
+                val replace = call.argument<Boolean>("replace") ?: false
+                runAsync {
+                    CredentialVault.importVault(
+                        applicationContext, envelope, password, replace
+                    )
+                }.invokeOnResult(result)
+            }
+            "setSecureScreen" -> {
+                val enabled = call.argument<Boolean>("enabled") ?: false
+                mainHandler.post {
+                    if (enabled) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
+                result.success(true)
+            }
+
             "getAppUsageStats" -> {
                 val limit = call.argument<Int>("limit") ?: 12
                 runAsync {
@@ -1535,6 +1643,7 @@ class MainActivity : FlutterActivity() {
                         mainExecutor,
                         object : BiometricPrompt.AuthenticationCallback() {
                             override fun onAuthenticationSucceeded(authResult: BiometricPrompt.AuthenticationResult?) {
+                                CredentialVault.markBiometricVerified()
                                 result.success(mapOf("ok" to true, "authenticated" to true))
                             }
 

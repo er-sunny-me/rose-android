@@ -125,6 +125,89 @@ class DeviceBridge {
     return res ?? {'ok': false};
   }
 
+  // ---- Credential Locker (Update 9) ----
+  // Secrets stay native. These calls move ids/fields/metadata only,
+  // except vaultReveal which is vault-UI-only after biometric re-auth
+  // and is never exposed to agent tools.
+
+  Future<Map<String, dynamic>> _vaultCall(
+    String method, [
+    Map<String, dynamic>? args,
+  ]) async {
+    try {
+      final res = await _control.invokeMapMethod<String, dynamic>(
+        method,
+        args,
+      );
+      return res ?? {'ok': false, 'error': 'Vault jawab nahi diya'};
+    } catch (e) {
+      return {'ok': false, 'error': 'Vault unavailable: $e'};
+    }
+  }
+
+  Future<Map<String, dynamic>> vaultStatus() => _vaultCall('vaultStatus');
+
+  Future<Map<String, dynamic>> vaultCreate(String masterPassword) =>
+      _vaultCall('vaultCreate', {'masterPassword': masterPassword});
+
+  Future<Map<String, dynamic>> vaultUnlockMaster(String masterPassword) =>
+      _vaultCall('vaultUnlockMaster', {'masterPassword': masterPassword});
+
+  Future<Map<String, dynamic>> vaultUnlockBiometric() =>
+      _vaultCall('vaultUnlockBiometric');
+
+  Future<Map<String, dynamic>> vaultEnableBiometric() =>
+      _vaultCall('vaultEnableBiometric');
+
+  Future<Map<String, dynamic>> vaultDisableBiometric() =>
+      _vaultCall('vaultDisableBiometric');
+
+  Future<Map<String, dynamic>> vaultLock() => _vaultCall('vaultLock');
+
+  Future<Map<String, dynamic>> vaultSetAutoLock(int minutes) =>
+      _vaultCall('vaultSetAutoLock', {'minutes': minutes});
+
+  Future<Map<String, dynamic>> vaultList({bool includeUsername = false}) =>
+      _vaultCall('vaultList', {'includeUsername': includeUsername});
+
+  Future<Map<String, dynamic>> vaultUpsert(Map<String, dynamic> entry) =>
+      _vaultCall('vaultUpsert', entry);
+
+  Future<Map<String, dynamic>> vaultDelete(String id) =>
+      _vaultCall('vaultDelete', {'id': id});
+
+  /// Vault UI only, after biometric re-auth. Never call from agent code.
+  Future<Map<String, dynamic>> vaultReveal(String id) =>
+      _vaultCall('vaultReveal', {'id': id});
+
+  Future<Map<String, dynamic>> vaultCopyField(String id, String field) =>
+      _vaultCall('vaultCopyField', {'id': id, 'field': field});
+
+  /// Agent fill: id + field in, {filled, entryTitle} out. No secret.
+  Future<Map<String, dynamic>> vaultFill(String id, String field) =>
+      _vaultCall('vaultFill', {'id': id, 'field': field});
+
+  Future<Map<String, dynamic>> vaultHealth() => _vaultCall('vaultHealth');
+
+  Future<Map<String, dynamic>> vaultExport(String password) =>
+      _vaultCall('vaultExport', {'password': password});
+
+  Future<Map<String, dynamic>> vaultImport(
+    String envelope,
+    String password, {
+    bool replace = false,
+  }) => _vaultCall('vaultImport', {
+    'envelope': envelope,
+    'password': password,
+    'replace': replace,
+  });
+
+  Future<void> setSecureScreen(bool enabled) async {
+    try {
+      await _control.invokeMethod('setSecureScreen', {'enabled': enabled});
+    } catch (_) {}
+  }
+
   Future<Map<String, dynamic>> getAppUsageStats({int limit = 12}) async {
     final res = await _control.invokeMapMethod<String, dynamic>(
       'getAppUsageStats',

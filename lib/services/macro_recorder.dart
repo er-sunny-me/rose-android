@@ -36,7 +36,8 @@ enum MacroStepType {
   torch,
   volume,
   ringer,
-  brightness;
+  brightness,
+  useCredential;
 
   static MacroStepType fromName(String? name) => MacroStepType.values
       .firstWhere((t) => t.name == name, orElse: () => MacroStepType.wait);
@@ -57,6 +58,7 @@ enum MacroStepType {
     MacroStepType.volume => 'Volume',
     MacroStepType.ringer => 'Ringer mode',
     MacroStepType.brightness => 'Brightness',
+    MacroStepType.useCredential => 'Saved login bharo',
   };
 }
 
@@ -98,6 +100,10 @@ class MacroStep {
   /// ringer mode: normal/vibrate/silent.
   final String mode;
 
+  /// useCredential: locker entry id ONLY (never the secret) + field.
+  final String credentialId;
+  final String credentialField;
+
   /// Last-resort tap fallback, normalized 0..1 of screen size, captured
   /// only when no element identity was available. Scaled at replay.
   final double? xRatio;
@@ -120,6 +126,8 @@ class MacroStep {
     this.mode = 'normal',
     this.xRatio,
     this.yRatio,
+    this.credentialId = '',
+    this.credentialField = 'password',
   });
 
   factory MacroStep.openApp(String app) =>
@@ -195,6 +203,13 @@ class MacroStep {
         return ('set_ringer_mode', {'mode': mode});
       case MacroStepType.brightness:
         return ('set_brightness', {'percent': percent ?? 50});
+      case MacroStepType.useCredential:
+        // Entry id only; native vault fills the secret. Confirm card
+        // still applies at replay (executor never pre-approves this).
+        return (
+          'use_credential',
+          {'entryId': credentialId, 'field': credentialField},
+        );
       case MacroStepType.wait:
       case MacroStepType.speak:
       case MacroStepType.morningBrief:
@@ -252,6 +267,8 @@ class MacroStep {
         return 'Ringer $mode karo';
       case MacroStepType.brightness:
         return 'Brightness ${percent ?? 50} percent karo';
+      case MacroStepType.useCredential:
+        return 'Saved login ka $credentialField bharo (confirm lagega)';
     }
   }
 
@@ -280,6 +297,10 @@ class MacroStep {
       case MacroStepType.swipe:
         if (!{'down', 'up', 'left', 'right'}.contains(direction)) {
           errors.add('Direction galat hai: $direction');
+        }
+      case MacroStepType.useCredential:
+        if (!{'username', 'password', 'totp'}.contains(credentialField)) {
+          errors.add('Credential field galat hai: $credentialField');
         }
       case MacroStepType.ringer:
         if (!{'normal', 'vibrate', 'silent'}.contains(mode)) {
@@ -316,6 +337,9 @@ class MacroStep {
     if (type == MacroStepType.torch) 'enabled': enabled,
     if (percent != null) 'percent': percent,
     if (type == MacroStepType.ringer) 'mode': mode,
+    if (type == MacroStepType.useCredential) 'credentialId': credentialId,
+    if (type == MacroStepType.useCredential)
+      'credentialField': credentialField,
     if (xRatio != null) 'xRatio': xRatio,
     if (yRatio != null) 'yRatio': yRatio,
   };
@@ -342,6 +366,8 @@ class MacroStep {
       mode: json['mode']?.toString() ?? 'normal',
       xRatio: asDouble(json['xRatio']),
       yRatio: asDouble(json['yRatio']),
+      credentialId: json['credentialId']?.toString() ?? '',
+      credentialField: json['credentialField']?.toString() ?? 'password',
     );
   }
 }
