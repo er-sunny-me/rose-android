@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/agent_models.dart';
 import 'agent_tools.dart';
@@ -19,6 +19,17 @@ class GeminiLiveClient {
   StreamSubscription? _socketSub;
   bool _setupCompleted = false;
 
+  // Session-resumption / reconnect state. Live sessions are capped
+  // (~10 min per WebSocket) and the server sends `goAway` before closing;
+  // without this the session died silently and Rose stopped listening.
+  AgentSettings? _lastSettings;
+  String _lastMemoryContext = '';
+  String? _resumeHandle;
+  bool _userClosed = true;
+  int _reconnectAttempts = 0;
+  Timer? _reconnectTimer;
+  static const int _maxReconnectAttempts = 3;
+
   void Function()? onSetupComplete;
   void Function(Uint8List pcm24k)? onAudioOut;
   void Function(String text, bool finished)? onInputTranscript;
@@ -27,6 +38,7 @@ class GeminiLiveClient {
   void Function()? onTurnComplete;
   void Function(String message)? onError;
   void Function()? onDisconnected;
+  void Function(int attempt)? onReconnecting;
 
   ToolCallHandler? onToolCall;
 
@@ -69,7 +81,20 @@ class GeminiLiveClient {
     AgentSettings settings, {
     String memoryContext = '',
   }) async {
-    await disconnect();
+    _userClosed = false;
+    _reconnectAttempts = 0;
+    _resumeHandle = null;
+    _lastSettings = settings;
+    _lastMemoryContext = memoryContext;
+    await _openSocket();
+  }
+
+  Future<void> _openSocket() async {
+    final settings = _lastSettings;
+    if (settings == null) return;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    await _closeSocketOnly();
     _setupCompleted = false;
 
     final key = settings.apiKey.trim();
@@ -80,26 +105,76 @@ class GeminiLiveClient {
     final url = '$_wsBase?key=${Uri.encodeQueryComponent(key)}';
     _socket = await WebSocket.connect(url).timeout(const Duration(seconds: 15));
     _socket!.pingInterval = const Duration(seconds: 15);
+    debugPrint(
+      '[GeminiLive] socket open (resume=${_resumeHandle != null}, '
+      'attempt=$_reconnectAttempts)',
+    );
 
     _socketSub = _socket!.listen(
       _handleIncomingMessage,
       onError: (err) {
+        debugPrint('[GeminiLive] socket error: $err');
         onError?.call('WebSocket error: $err');
       },
-      onDone: () {
-        final code = _socket?.closeCode;
-        final reason = _socket?.closeReason;
-        _socket = null;
-        _setupCompleted = false;
-        if (code != null && code != 1000 && reason != null && reason.isNotEmpty) {
-          onError?.call('Connection closed ($code): $reason');
-        }
-        onDisconnected?.call();
-      },
+      onDone: _handleSocketDone,
       cancelOnError: false,
     );
 
-    final setupPayload = {
+    _sendJson(buildSetupPayload(
+      settings,
+      memoryContext: _lastMemoryContext,
+      resumeHandle: _resumeHandle,
+      systemPrompt: _buildSystemPrompt(
+        settings,
+        memoryContext: _lastMemoryContext,
+      ),
+    ));
+  }
+
+  void _handleSocketDone() {
+    final code = _socket?.closeCode;
+    final reason = _socket?.closeReason;
+    _socket = null;
+    _setupCompleted = false;
+    debugPrint('[GeminiLive] socket closed code=$code reason=$reason '
+        'userClosed=$_userClosed attempts=$_reconnectAttempts');
+    if (_userClosed) return;
+    if (_reconnectAttempts < _maxReconnectAttempts) {
+      _reconnectAttempts++;
+      final attempt = _reconnectAttempts;
+      onReconnecting?.call(attempt);
+      final delay = Duration(seconds: 1 << (attempt - 1)); // 1s, 2s, 4s
+      _reconnectTimer = Timer(delay, () async {
+        if (_userClosed) return;
+        try {
+          await _openSocket();
+        } catch (e) {
+          debugPrint('[GeminiLive] reconnect $attempt failed: $e');
+          _handleSocketDone();
+        }
+      });
+      return;
+    }
+    if (code != null && code != 1000 && reason != null && reason.isNotEmpty) {
+      onError?.call('Connection closed ($code): $reason');
+    }
+    onDisconnected?.call();
+  }
+
+  /// Setup message. VAD is tuned for Hinglish speech: high start
+  /// sensitivity + 300ms prefix padding so quiet/far speech onset is not
+  /// clipped, low end sensitivity + 700ms silence so mid-sentence pauses
+  /// do not cut the turn. TURN_INCLUDES_ALL_INPUT keeps audio from before
+  /// the VAD trigger. sessionResumption lets a reconnect continue the
+  /// same conversation instead of starting blank.
+  @visibleForTesting
+  static Map<String, dynamic> buildSetupPayload(
+    AgentSettings settings, {
+    String memoryContext = '',
+    String? resumeHandle,
+    String systemPrompt = '',
+  }) {
+    return {
       'setup': {
         'model': 'models/${settings.modelId.trim()}',
         'generationConfig': {
@@ -114,13 +189,26 @@ class GeminiLiveClient {
         },
         'systemInstruction': {
           'parts': [
-            {
-              'text': _buildSystemPrompt(settings, memoryContext: memoryContext)
-            }
+            {'text': systemPrompt}
           ]
         },
         'inputAudioTranscription': {},
         'outputAudioTranscription': {},
+        'realtimeInputConfig': {
+          'automaticActivityDetection': {
+            'disabled': false,
+            'startOfSpeechSensitivity': 'START_SENSITIVITY_HIGH',
+            'endOfSpeechSensitivity': 'END_SENSITIVITY_LOW',
+            'prefixPaddingMs': 300,
+            'silenceDurationMs': 700,
+          },
+          'activityHandling': 'START_OF_ACTIVITY_INTERRUPTS',
+          'turnCoverage': 'TURN_INCLUDES_ALL_INPUT',
+        },
+        'sessionResumption': {
+          if (resumeHandle != null && resumeHandle.isNotEmpty)
+            'handle': resumeHandle,
+        },
         'tools': [
           {
             'functionDeclarations': AgentTools.functionDeclarations,
@@ -128,8 +216,6 @@ class GeminiLiveClient {
         ]
       }
     };
-
-    _sendJson(setupPayload);
   }
 
   String _buildSystemPrompt(
@@ -214,7 +300,28 @@ Capabilities & Tools:
 
       if (data.containsKey('setupComplete')) {
         _setupCompleted = true;
+        _reconnectAttempts = 0;
+        debugPrint('[GeminiLive] setupComplete');
         onSetupComplete?.call();
+        return;
+      }
+
+      if (data.containsKey('sessionResumptionUpdate')) {
+        final upd = data['sessionResumptionUpdate'];
+        if (upd is Map && upd['resumable'] == true) {
+          final handle = upd['newHandle']?.toString();
+          if (handle != null && handle.isNotEmpty) {
+            _resumeHandle = handle;
+          }
+        }
+        return;
+      }
+
+      if (data.containsKey('goAway')) {
+        // Server will close soon (session cap). Mic audio is buffered by
+        // the controller during the gap and _handleSocketDone reconnects
+        // with the resumption handle, so no user action is needed.
+        debugPrint('[GeminiLive] goAway: ${data['goAway']}');
         return;
       }
 
@@ -320,7 +427,7 @@ Capabilities & Tools:
     }
   }
 
-  Future<void> disconnect() async {
+  Future<void> _closeSocketOnly() async {
     _setupCompleted = false;
     await _socketSub?.cancel();
     _socketSub = null;
@@ -328,5 +435,13 @@ Capabilities & Tools:
       await _socket?.close(WebSocketStatus.normalClosure, 'User stopped');
     } catch (_) {}
     _socket = null;
+  }
+
+  Future<void> disconnect() async {
+    _userClosed = true;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _resumeHandle = null;
+    await _closeSocketOnly();
   }
 }

@@ -83,6 +83,7 @@ class AgentController extends ChangeNotifier {
   bool _sessionScreenKeepHeld = false;
   final List<Uint8List> _connectingMicBuffer = [];
   DateTime? _sessionStartAt;
+  bool _everConnectedThisSession = false;
   bool _stopAfterTurnComplete = false;
   bool _fullStopRequested = false;
   Timer? _stopFallbackTimer;
@@ -548,9 +549,13 @@ class AgentController extends ChangeNotifier {
 
   void _wireLiveClient() {
     _liveClient.onSetupComplete = () async {
+      final isReconnect = _everConnectedThisSession;
+      _everConnectedThisSession = true;
       _sessionState = AgentSessionState.listening;
       _statusMessage = 'Listening — speak naturally';
-      _addSystemMessage('Connected to Gemini Live (${_settings.modelId}).');
+      _addSystemMessage(isReconnect
+          ? 'Reconnected to Gemini Live — bolte raho, sun rahi hu.'
+          : 'Connected to Gemini Live (${_settings.modelId}).');
       if (_connectingMicBuffer.isNotEmpty) {
         final buffered = List<Uint8List>.from(_connectingMicBuffer);
         _connectingMicBuffer.clear();
@@ -561,7 +566,9 @@ class AgentController extends ChangeNotifier {
       await _updateServiceHud('Rose • Listening', 'listening');
       notifyListeners();
 
-      if (_settings.sendScreenshots && _permissions.accessibility) {
+      if (!isReconnect &&
+          _settings.sendScreenshots &&
+          _permissions.accessibility) {
         final shot = await _bridge.captureScreenshot(maxWidth: 720, quality: 55);
         if (shot['ok'] == true && shot['base64'] is String) {
           await _liveClient.sendVideoFrame(shot['base64'] as String);
@@ -689,6 +696,14 @@ class AgentController extends ChangeNotifier {
     _liveClient.onError = (msg) {
       _lastError = msg;
       _addSystemMessage('Error: $msg');
+      notifyListeners();
+    };
+
+    _liveClient.onReconnecting = (attempt) {
+      if (!isSessionActive) return;
+      _sessionState = AgentSessionState.connecting;
+      _statusMessage = 'Connection tuta — dobara jod rahi hu ($attempt)...';
+      _updateServiceHud('Rose • Reconnecting', 'connecting');
       notifyListeners();
     };
 
@@ -846,6 +861,13 @@ class AgentController extends ChangeNotifier {
     _sessionState = AgentSessionState.connecting;
     _statusMessage = 'Connecting to Gemini Live...';
     _connectingMicBuffer.clear();
+    _everConnectedThisSession = false;
+    // Mute must not leak across sessions: a muted previous session made
+    // the next one look like "Gemini sun hi nahi raha".
+    if (_muted) {
+      _muted = false;
+      unawaited(_bridge.setMuted(false).catchError((_) {}));
+    }
     _sessionStartAt = DateTime.now();
     _setSessionScreenKeep(true);
     notifyListeners();
@@ -861,11 +883,14 @@ class AgentController extends ChangeNotifier {
       _micSub = _bridge.micAudioStream.listen((pcmBytes) {
         if (_liveClient.isConnected) {
           _liveClient.sendAudioChunk(pcmBytes);
-        } else if (_sessionState == AgentSessionState.connecting) {
+        } else if (isSessionActive) {
+          // Buffer during initial connect and during reconnect gaps so
+          // words spoken then are not lost. 220ms gate only skips the
+          // wake chime tail at session start; cap 50 chunks = ~3s.
           final started = _sessionStartAt;
           if (started != null &&
               DateTime.now().difference(started).inMilliseconds >= 220) {
-            if (_connectingMicBuffer.length >= 25) {
+            if (_connectingMicBuffer.length >= 50) {
               _connectingMicBuffer.removeAt(0);
             }
             _connectingMicBuffer.add(pcmBytes);

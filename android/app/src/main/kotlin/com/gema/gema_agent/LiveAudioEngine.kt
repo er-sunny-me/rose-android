@@ -5,14 +5,17 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioRecordingConfiguration
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import android.os.Process
+import android.util.Log
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sqrt
@@ -23,6 +26,7 @@ class LiveAudioEngine(
     private val onAmplitude: (micRms: Double, speakerRms: Double) -> Unit
 ) {
     companion object {
+        private const val TAG = "LiveAudioEngine"
         const val INPUT_SAMPLE_RATE = 16000
         const val OUTPUT_SAMPLE_RATE = 24000
         private const val MIC_CHUNK_BYTES = 1920 // 60ms @ 16kHz 16-bit mono
@@ -42,6 +46,11 @@ class LiveAudioEngine(
     private var audioTrack: AudioTrack? = null
     private val playbackQueue = LinkedBlockingQueue<ByteArray>()
     private var playThread: Thread? = null
+
+    private var audioFocusRequest: AudioFocusRequest? = null
+    @Volatile
+    private var silencedSinceMs: Long = 0L
+    private var recordingCallback: Any? = null
 
     @Volatile
     private var lastSpeakerRms: Double = 0.0
@@ -108,6 +117,95 @@ class LiveAudioEngine(
         }
     }
 
+    // Without audio focus, music/other apps keep playing over the mic and
+    // another capturer can silence us. Request transient-exclusive focus
+    // for the voice session; on regain, restart capture (the old record
+    // may be delivering policy silence: zero-filled buffers, no errors).
+    private fun requestAudioFocus() {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        try {
+            val req = AudioFocusRequest.Builder(
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
+            )
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setWillPauseWhenDucked(false)
+                .setOnAudioFocusChangeListener { change ->
+                    Log.i(TAG, "audio focus change=$change running=${running.get()}")
+                    if (change == AudioManager.AUDIOFOCUS_GAIN && running.get()) {
+                        needsMicRecovery.set(true)
+                        applyAudioRouting()
+                    }
+                }
+                .build()
+            audioFocusRequest = req
+            val result = am.requestAudioFocus(req)
+            Log.i(TAG, "requestAudioFocus result=$result")
+        } catch (t: Throwable) {
+            Log.w(TAG, "requestAudioFocus failed: ${t.message}")
+        }
+    }
+
+    private fun abandonAudioFocus() {
+        val req = audioFocusRequest ?: return
+        audioFocusRequest = null
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.abandonAudioFocusRequest(req)
+        } catch (_: Throwable) {
+        }
+    }
+
+    // Android silences a lower-priority capturer by feeding it zeros --
+    // read() still succeeds, so bad-read recovery never fires and Gemini
+    // hears pure silence while the UI says "Listening". Watch the
+    // recording config (same approach as the wake-word engine) and
+    // recreate the record once silencing persists.
+    private fun registerSilencedWatcher(sessionId: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        unregisterSilencedWatcher()
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val cb = object : AudioManager.AudioRecordingCallback() {
+                override fun onRecordingConfigChanged(
+                    configs: MutableList<AudioRecordingConfiguration>?
+                ) {
+                    val mine = configs?.firstOrNull {
+                        it.clientAudioSessionId == sessionId
+                    }
+                    if (mine != null && mine.isClientSilenced) {
+                        if (silencedSinceMs == 0L) {
+                            silencedSinceMs = System.currentTimeMillis()
+                            Log.w(TAG, "mic silenced by policy (another capturer?)")
+                        }
+                    } else {
+                        silencedSinceMs = 0L
+                    }
+                }
+            }
+            am.registerAudioRecordingCallback(cb, null)
+            recordingCallback = cb
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun unregisterSilencedWatcher() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val cb = recordingCallback as? AudioManager.AudioRecordingCallback
+            ?: return
+        recordingCallback = null
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.unregisterAudioRecordingCallback(cb)
+        } catch (_: Throwable) {
+        }
+        silencedSinceMs = 0L
+    }
+
     fun ensureMicHealthy() {
         if (!running.get()) return
         val rec = audioRecord
@@ -129,8 +227,12 @@ class LiveAudioEngine(
 
     @SuppressLint("MissingPermission")
     fun start(speakerphone: Boolean = true): Boolean {
-        if (running.get()) return true
+        if (running.get()) {
+            ensureMicHealthy()
+            return true
+        }
         speakerphoneEnabled.set(speakerphone)
+        muted.set(false)
 
         val record = createLiveAudioRecord() ?: return false
         attachAudioEffects(record)
@@ -165,16 +267,34 @@ class LiveAudioEngine(
         needsMicRecovery.set(false)
         running.set(true)
 
+        requestAudioFocus()
         applyAudioRouting()
+        registerSilencedWatcher(record.audioSessionId)
         record.startRecording()
         track.play()
+        Log.i(TAG, "live audio started (speakerphone=$speakerphone)")
 
         recordThread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val buf = ByteArray(MIC_CHUNK_BYTES)
             var lastAmpEmit = 0L
             var badReads = 0
+            var lastRmsLog = 0L
+            var chunksSent = 0L
+            var lastSilenceRecoveryMs = 0L
             while (running.get()) {
+                val silMs = silencedSinceMs
+                if (silMs > 0L &&
+                    System.currentTimeMillis() - silMs >= 1200L &&
+                    System.currentTimeMillis() - lastSilenceRecoveryMs >= 4000L
+                ) {
+                    // Backoff: during a phone call we stay silenced; don't
+                    // recreate capture in a tight loop.
+                    Log.w(TAG, "mic silenced >1.2s; recreating capture")
+                    lastSilenceRecoveryMs = System.currentTimeMillis()
+                    silencedSinceMs = 0L
+                    needsMicRecovery.set(true)
+                }
                 var activeRec = audioRecord
                 if (activeRec == null || needsMicRecovery.getAndSet(false)) {
                     try {
@@ -189,6 +309,7 @@ class LiveAudioEngine(
                     audioRecord = activeRec
                     if (activeRec != null) {
                         attachAudioEffects(activeRec)
+                        registerSilencedWatcher(activeRec.audioSessionId)
                         try {
                             activeRec.startRecording()
                         } catch (_: Throwable) {
@@ -217,6 +338,15 @@ class LiveAudioEngine(
                     if (!muted.get()) {
                         val copy = buf.copyOf(read)
                         onMicChunk(copy)
+                        chunksSent++
+                        if (now - lastRmsLog >= 5000L) {
+                            lastRmsLog = now
+                            Log.i(
+                                TAG,
+                                "mic rms=${"%.4f".format(computeRms(copy, read))} " +
+                                    "chunks=$chunksSent silenced=${silencedSinceMs > 0L}"
+                            )
+                        }
                         if (now - lastAmpEmit >= 65L) {
                             lastAmpEmit = now
                             val rms = computeRms(copy, read)
@@ -286,6 +416,8 @@ class LiveAudioEngine(
 
     fun stop() {
         if (!running.getAndSet(false)) return
+        Log.i(TAG, "live audio stopping")
+        unregisterSilencedWatcher()
         playbackQueue.clear()
         playbackQueue.offer(ByteArray(0))
 
@@ -334,6 +466,7 @@ class LiveAudioEngine(
         audioTrack = null
 
         restoreAudioRouting()
+        abandonAudioFocus()
     }
 
     private fun applyAudioRouting() {
