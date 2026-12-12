@@ -153,6 +153,14 @@ class AgentSettings {
   final bool morningBriefCreatorMode;
   final bool morningBriefIncludePromo;
   final bool notificationHistoryEnabled;
+  // Multi-provider TEXT brain (non-voice only; voice stays Gemini Live).
+  // Default 'inception' preserves the pre-existing Mercury behaviour.
+  final String textProviderId;
+  final String textProviderModel;
+  final String textProviderBaseUrl;
+  final String openAiApiKey;
+  final String openRouterApiKey;
+  final String customProviderApiKey;
 
   const AgentSettings({
     this.apiKey = '',
@@ -189,6 +197,12 @@ class AgentSettings {
     this.morningBriefCreatorMode = true,
     this.morningBriefIncludePromo = false,
     this.notificationHistoryEnabled = true,
+    this.textProviderId = 'inception',
+    this.textProviderModel = '',
+    this.textProviderBaseUrl = '',
+    this.openAiApiKey = '',
+    this.openRouterApiKey = '',
+    this.customProviderApiKey = '',
   });
 
   static const List<String> reasoningEfforts = ['low', 'medium', 'high'];
@@ -261,6 +275,12 @@ class AgentSettings {
     bool? morningBriefCreatorMode,
     bool? morningBriefIncludePromo,
     bool? notificationHistoryEnabled,
+    String? textProviderId,
+    String? textProviderModel,
+    String? textProviderBaseUrl,
+    String? openAiApiKey,
+    String? openRouterApiKey,
+    String? customProviderApiKey,
   }) {
     return AgentSettings(
       apiKey: apiKey ?? this.apiKey,
@@ -310,6 +330,13 @@ class AgentSettings {
           morningBriefIncludePromo ?? this.morningBriefIncludePromo,
       notificationHistoryEnabled:
           notificationHistoryEnabled ?? this.notificationHistoryEnabled,
+      textProviderId: textProviderId ?? this.textProviderId,
+      textProviderModel: textProviderModel ?? this.textProviderModel,
+      textProviderBaseUrl: textProviderBaseUrl ?? this.textProviderBaseUrl,
+      openAiApiKey: openAiApiKey ?? this.openAiApiKey,
+      openRouterApiKey: openRouterApiKey ?? this.openRouterApiKey,
+      customProviderApiKey:
+          customProviderApiKey ?? this.customProviderApiKey,
     );
   }
 
@@ -318,6 +345,9 @@ class AgentSettings {
     'inceptionApiKey',
     'tavilyApiKey',
     'pcBridgeToken',
+    'openAiApiKey',
+    'openRouterApiKey',
+    'customProviderApiKey',
   ];
 
   Map<String, String> extractSecrets() => {
@@ -325,6 +355,9 @@ class AgentSettings {
         'inceptionApiKey': inceptionApiKey,
         'tavilyApiKey': tavilyApiKey,
         'pcBridgeToken': pcBridgeToken,
+        'openAiApiKey': openAiApiKey,
+        'openRouterApiKey': openRouterApiKey,
+        'customProviderApiKey': customProviderApiKey,
       };
 
   AgentSettings withSecrets(Map<String, String> secrets) => copyWith(
@@ -332,6 +365,10 @@ class AgentSettings {
         inceptionApiKey: secrets['inceptionApiKey'] ?? inceptionApiKey,
         tavilyApiKey: secrets['tavilyApiKey'] ?? tavilyApiKey,
         pcBridgeToken: secrets['pcBridgeToken'] ?? pcBridgeToken,
+        openAiApiKey: secrets['openAiApiKey'] ?? openAiApiKey,
+        openRouterApiKey: secrets['openRouterApiKey'] ?? openRouterApiKey,
+        customProviderApiKey:
+            secrets['customProviderApiKey'] ?? customProviderApiKey,
       );
 
   Map<String, dynamic> toPublicJson() => {
@@ -340,6 +377,9 @@ class AgentSettings {
         'inceptionApiKey': '',
         'tavilyApiKey': '',
         'pcBridgeToken': '',
+        'openAiApiKey': '',
+        'openRouterApiKey': '',
+        'customProviderApiKey': '',
       };
 
   Map<String, dynamic> toJson() => {
@@ -377,6 +417,12 @@ class AgentSettings {
         'morningBriefCreatorMode': morningBriefCreatorMode,
         'morningBriefIncludePromo': morningBriefIncludePromo,
         'notificationHistoryEnabled': notificationHistoryEnabled,
+        'textProviderId': textProviderId,
+        'textProviderModel': textProviderModel,
+        'textProviderBaseUrl': textProviderBaseUrl,
+        'openAiApiKey': openAiApiKey,
+        'openRouterApiKey': openRouterApiKey,
+        'customProviderApiKey': customProviderApiKey,
       };
 
   factory AgentSettings.fromJsonString(String raw) {
@@ -432,6 +478,14 @@ class AgentSettings {
           (map['morningBriefIncludePromo'] as bool?) ?? false,
       notificationHistoryEnabled:
           (map['notificationHistoryEnabled'] as bool?) ?? true,
+      // Absent in pre-multi-provider saves: defaults keep Mercury text
+      // brain and every existing key exactly as before.
+      textProviderId: (map['textProviderId'] as String?) ?? 'inception',
+      textProviderModel: (map['textProviderModel'] as String?) ?? '',
+      textProviderBaseUrl: (map['textProviderBaseUrl'] as String?) ?? '',
+      openAiApiKey: (map['openAiApiKey'] as String?) ?? '',
+      openRouterApiKey: (map['openRouterApiKey'] as String?) ?? '',
+      customProviderApiKey: (map['customProviderApiKey'] as String?) ?? '',
     );
   }
 }
