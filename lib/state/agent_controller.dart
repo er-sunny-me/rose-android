@@ -9,6 +9,10 @@ import '../services/injection_guard.dart';
 import '../services/morning_brief.dart';
 import '../services/device_bridge.dart';
 import '../services/gemini_live_client.dart';
+import '../services/openai_realtime_client.dart';
+import '../services/text_brain_client.dart';
+import '../services/text_provider.dart';
+import '../services/voice_client.dart';
 import '../services/inception_client.dart';
 import '../services/agent_link_client.dart';
 import '../services/vision_helper.dart';
@@ -33,8 +37,15 @@ class AgentController extends ChangeNotifier {
   static const String _prefsSettingsKey = 'gema_agent_settings_v1';
 
   final DeviceBridge _bridge = DeviceBridge();
-  final GeminiLiveClient _liveClient = GeminiLiveClient();
-  final InceptionClient _inceptionClient = InceptionClient();
+  final GeminiLiveClient _geminiLiveClient = GeminiLiveClient();
+  final OpenAiRealtimeClient _openAiRealtimeClient = OpenAiRealtimeClient();
+  final TextBrainClient _textBrainClient = TextBrainClient();
+
+  /// Voice provider chosen in Settings: Gemini Live by default,
+  /// OpenAI Realtime only when the user picked it (testing phase).
+  VoiceClient get _liveClient => _settings.voiceProviderId == 'openai'
+      ? _openAiRealtimeClient
+      : _geminiLiveClient;
   late final ToolExecutor _toolExecutor;
 
   AgentSettings _settings = const AgentSettings();
@@ -548,30 +559,36 @@ class AgentController extends ChangeNotifier {
   }
 
   void _wireLiveClient() {
-    _liveClient.onSetupComplete = () async {
+    _wireVoiceClient(_geminiLiveClient);
+    _wireVoiceClient(_openAiRealtimeClient);
+  }
+
+  void _wireVoiceClient(VoiceClient client) {
+    client.onSetupComplete = () async {
       final isReconnect = _everConnectedThisSession;
       _everConnectedThisSession = true;
       _sessionState = AgentSessionState.listening;
       _statusMessage = 'Listening — speak naturally';
       _addSystemMessage(isReconnect
-          ? 'Reconnected to Gemini Live — bolte raho, sun rahi hu.'
-          : 'Connected to Gemini Live (${_settings.modelId}).');
+          ? 'Reconnected to ${client.displayName} — bolte raho, sun rahi hu.'
+          : 'Connected to ${client.displayName} (${client is GeminiLiveClient ? _settings.modelId : _settings.openAiRealtimeModel}).');
       if (_connectingMicBuffer.isNotEmpty) {
         final buffered = List<Uint8List>.from(_connectingMicBuffer);
         _connectingMicBuffer.clear();
         for (final chunk in buffered) {
-          _liveClient.sendAudioChunk(chunk);
+          client.sendAudioChunk(chunk);
         }
       }
       await _updateServiceHud('Rose • Listening', 'listening');
       notifyListeners();
 
       if (!isReconnect &&
+          client is GeminiLiveClient &&
           _settings.sendScreenshots &&
           _permissions.accessibility) {
         final shot = await _bridge.captureScreenshot(maxWidth: 720, quality: 55);
         if (shot['ok'] == true && shot['base64'] is String) {
-          await _liveClient.sendVideoFrame(shot['base64'] as String);
+          await client.sendVideoFrame(shot['base64'] as String);
         }
       }
       _syncScreenStreamTimer();
@@ -579,11 +596,11 @@ class AgentController extends ChangeNotifier {
       if (_pendingCronPrompt != null && _pendingCronPrompt!.isNotEmpty) {
         final cp = _pendingCronPrompt!;
         _pendingCronPrompt = null;
-        _liveClient.sendTextPrompt(cp);
+        client.sendTextPrompt(cp);
       }
     };
 
-    _liveClient.onAudioOut = (pcm24k) {
+    client.onAudioOut = (pcm24k) {
       if (!_agentSpeaking) {
         _agentSpeaking = true;
         if (_sessionState != AgentSessionState.acting) {
@@ -596,7 +613,7 @@ class AgentController extends ChangeNotifier {
       _bridge.playAudioChunk(pcm24k);
     };
 
-    _liveClient.onInputTranscript = (text, finished) {
+    client.onInputTranscript = (text, finished) {
       _upsertTranscript(TranscriptSpeaker.user, text, finished);
       // Spoken yes/no answers the confirm card, same as tapping Allow/Deny.
       if (finished && _pendingConfirmation != null) {
@@ -611,11 +628,11 @@ class AgentController extends ChangeNotifier {
       }
     };
 
-    _liveClient.onOutputTranscript = (text, finished) {
+    client.onOutputTranscript = (text, finished) {
       _upsertTranscript(TranscriptSpeaker.agent, text, finished);
     };
 
-    _liveClient.onInterrupted = () {
+    client.onInterrupted = () {
       _connectingMicBuffer.clear();
     _agentSpeaking = false;
       _bridge.flushAudio();
@@ -628,7 +645,7 @@ class AgentController extends ChangeNotifier {
       notifyListeners();
     };
 
-    _liveClient.onTurnComplete = () {
+    client.onTurnComplete = () {
       _connectingMicBuffer.clear();
     _agentSpeaking = false;
       _finalizePartialTranscripts();
@@ -653,7 +670,7 @@ class AgentController extends ChangeNotifier {
       notifyListeners();
     };
 
-    _liveClient.onToolCall = (name, args) async {
+    client.onToolCall = (name, args) async {
       _sessionState = AgentSessionState.acting;
       final summary = _summarizeArgs(args);
       _statusMessage = 'Running $name...';
@@ -693,13 +710,13 @@ class AgentController extends ChangeNotifier {
       return result;
     };
 
-    _liveClient.onError = (msg) {
+    client.onError = (msg) {
       _lastError = msg;
       _addSystemMessage('Error: $msg');
       notifyListeners();
     };
 
-    _liveClient.onReconnecting = (attempt) {
+    client.onReconnecting = (attempt) {
       if (!isSessionActive) return;
       _sessionState = AgentSessionState.connecting;
       _statusMessage = 'Connection tuta — dobara jod rahi hu ($attempt)...';
@@ -707,7 +724,7 @@ class AgentController extends ChangeNotifier {
       notifyListeners();
     };
 
-    _liveClient.onDisconnected = () {
+    client.onDisconnected = () {
       if (_sessionState != AgentSessionState.idle) {
         stopSession(silent: true);
       }
@@ -838,7 +855,16 @@ class AgentController extends ChangeNotifier {
     if (isSessionActive) return;
     _lastError = null;
 
-    if (_settings.apiKey.trim().isEmpty) {
+    final useOpenAiVoice = _settings.voiceProviderId == 'openai';
+    if (useOpenAiVoice && _settings.openAiApiKey.trim().isEmpty) {
+      _lastError =
+          'OpenAI Realtime (Testing) ke liye Settings mein OpenAI API '
+          'key add karein, ya voice provider Gemini Live rakhein.';
+      _sessionState = AgentSessionState.error;
+      notifyListeners();
+      return;
+    }
+    if (!useOpenAiVoice && _settings.apiKey.trim().isEmpty) {
       _lastError = 'Please add your Gemini API Key in Settings first.';
       _sessionState = AgentSessionState.error;
       notifyListeners();
@@ -859,7 +885,7 @@ class AgentController extends ChangeNotifier {
     }
 
     _sessionState = AgentSessionState.connecting;
-    _statusMessage = 'Connecting to Gemini Live...';
+    _statusMessage = 'Connecting to ${_liveClient.displayName}...';
     _connectingMicBuffer.clear();
     _everConnectedThisSession = false;
     // Mute must not leak across sessions: a muted previous session made
@@ -1024,7 +1050,8 @@ class AgentController extends ChangeNotifier {
     }
     await _micSub?.cancel();
     _micSub = null;
-    await _liveClient.disconnect();
+    await _geminiLiveClient.disconnect();
+    await _openAiRealtimeClient.disconnect();
     await _bridge.stopAudio();
     _setSessionScreenKeep(false);
     if (_settings.keepAliveInBackground) {
@@ -1168,9 +1195,29 @@ class AgentController extends ChangeNotifier {
     runInceptionTask(trimmed);
   }
 
-  bool _canUseMercury() =>
-      _settings.useInceptionForNonVoice &&
-      _settings.inceptionApiKey.trim().isNotEmpty;
+  ResolvedTextProvider get _primaryTextProvider =>
+      resolveTextProvider(_settings);
+
+  /// Text brain can run when the chosen provider is configured, or a
+  /// fallback (old Mercury default, then Gemini text) is. The legacy
+  /// Mercury toggle still gates Mercury itself, as primary or fallback.
+  bool _canUseMercury() {
+    final primary = _primaryTextProvider;
+    if (primary.id == 'inception') {
+      return _settings.useInceptionForNonVoice && primary.isConfigured;
+    }
+    if (primary.isConfigured) return true;
+    final fallback = resolveFallbackTextProvider(_settings);
+    return fallback != null && fallback.isConfigured;
+  }
+
+  String get textBrainLabel => _primaryTextProvider.displayName;
+
+  Future<void> openExternalUrl(String url) async {
+    try {
+      await _bridge.openUrl(url);
+    } catch (_) {}
+  }
 
   Future<T> _enqueueMercury<T>(Future<T> Function() work) {
     final completer = Completer<T>();
@@ -1205,8 +1252,22 @@ class AgentController extends ChangeNotifier {
         memCtx = await _bridge.getMemoryContextSnapshot();
       } catch (_) {}
 
-      return await _inceptionClient.runAgentTask(
+      return await runTextBrainWithFallback(
+        primary: _primaryTextProvider,
+        fallback: resolveFallbackTextProvider(_settings),
+        onFallback: (from, to, reason) {
+          _addSystemMessage(
+            '${from.label} fail ho gaya ($reason) — purane default '
+            '${to.displayName} se kaam chala rahi hu.',
+          );
+          if (!isSessionActive) {
+            _statusMessage = 'Fallback: ${to.displayName} running...';
+          }
+          notifyListeners();
+        },
+        attempt: (provider) => _textBrainClient.runAgentTask(
         settings: _settings,
+        provider: provider,
         userPrompt: prompt,
         memoryContext: memCtx,
         priorHistory: priorHistory,
@@ -1217,7 +1278,7 @@ class AgentController extends ChangeNotifier {
         onToolCall: (name, args) async {
           final action = ActionLogEntry(
             id: 'act_${++_idCounter}',
-            toolName: '$name ($tag)',
+            toolName: '$name ($tag · ${provider.label})',
             argsSummary: _summarizeArgs(args),
             timestamp: DateTime.now(),
           );
@@ -1242,6 +1303,7 @@ class AgentController extends ChangeNotifier {
           notifyListeners();
           return result;
         },
+        ),
       );
     } finally {
       if (keepScreenAwake) {
@@ -1266,7 +1328,9 @@ class AgentController extends ChangeNotifier {
 
     if (!_canUseMercury()) {
       _addSystemMessage(
-        'Voice OFF hai — Settings mein Inception Labs API Key add karein (ya Orb tap karke Gemini Voice start karein).',
+        'Voice OFF hai — Settings mein text provider ki API key add '
+        'karein (${_primaryTextProvider.missingReason ?? 'provider configured nahi hai'}) '
+        'ya Orb tap karke voice start karein.',
       );
       notifyListeners();
       return;
@@ -1277,7 +1341,7 @@ class AgentController extends ChangeNotifier {
       if (!isSessionActive) {
         _sessionState = AgentSessionState.acting;
       }
-      _statusMessage = 'Mercury (${_settings.inceptionModelId}) running...';
+      _statusMessage = '$textBrainLabel running...';
       notifyListeners();
 
       try {
@@ -1308,7 +1372,7 @@ class AgentController extends ChangeNotifier {
         }
       } catch (e) {
         _lastError = e.toString();
-        _addSystemMessage('Mercury error: $e');
+        _addSystemMessage('Text brain error: $e');
       } finally {
         _runningTextTask = false;
         if (!isSessionActive || _sessionState == AgentSessionState.acting) {
@@ -1329,7 +1393,7 @@ class AgentController extends ChangeNotifier {
         await _bridge.showOverlayResult('Sent to active Gemini Voice session.');
       } else {
         await _bridge.showOverlayResult(
-          'Inception API Key missing. Settings mein add karein.',
+          'Text provider configured nahi hai. Settings mein key add karein.',
         );
       }
       return;
@@ -1742,7 +1806,7 @@ Rules:
       return {
         'ok': false,
         'error':
-            'Mercury background runner disabled or Inception API key missing; execute directly in current session.'
+            'Text-brain background runner not configured (Settings mein provider key check karein); execute directly in current session.'
       };
     }
 
@@ -1771,7 +1835,7 @@ Rules:
     return {
       'ok': true,
       'delegated': true,
-      'model': _settings.inceptionModelId,
+      'model': _primaryTextProvider.displayName,
       'status': 'Started asynchronously in background Mercury worker.',
     };
   }

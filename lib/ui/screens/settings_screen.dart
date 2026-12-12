@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/agent_models.dart';
 import '../../services/action_safety.dart';
 import '../../state/agent_controller.dart';
+import '../widgets/provider_settings_card.dart';
 import '../widgets/xyz_coding_card.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -546,6 +547,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           const SizedBox(height: 14),
 
+          ProviderSettingsCard(controller: c),
+
+          const SizedBox(height: 14),
+
           // Inception Labs Mercury (Non-Voice & Background LLM)
           Material(
             color: const Color(0xFF131A2B),
@@ -565,7 +570,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Jab voice zaroori na ho (typed commands & background cron tasks), tab fast Mercury dLLM use hoga.',
+                  'Purana default text brain + fallback. Upar koi aur provider chuna ho to ye sirf fallback rahega; background toggles yahin se control hote hain.',
                   style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                 ),
                 const SizedBox(height: 10),
@@ -1055,6 +1060,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
+
+          const SizedBox(height: 14),
+
+          VoiceProviderCard(controller: c),
         ],
       ),
     );
