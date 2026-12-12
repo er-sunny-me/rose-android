@@ -53,9 +53,10 @@ Widget _badge(String text, Color color) {
   );
 }
 
-/// Text-provider picker: one clean list (purana Mercury default,
-/// 5 presets, Custom), the chosen row highlighted, and a single
-/// editor panel underneath for that provider's key/model/test.
+/// Text-provider picker: sirf chuna hua provider ek row me dikhta
+/// hai; row par tap karne se bottom sheet me poori list khulti hai
+/// (purana Mercury default, 5 presets, Custom). Neeche sirf chune
+/// hue provider ka editor (key/model/test) rehta hai.
 /// Keys are masked and saved into the Android Keystore secret set;
 /// an empty key field on save keeps the old key (never wipes).
 class ProviderSettingsCard extends StatefulWidget {
@@ -267,11 +268,23 @@ class _ProviderSettingsCardState extends State<ProviderSettingsCard> {
     _ => _s.customProviderApiKey.trim().isNotEmpty,
   };
 
-  Widget _providerRow(TextProviderPreset preset, {String? subtitle}) {
+  String _subtitleFor(TextProviderPreset preset) => switch (preset.id) {
+    'inception' => 'Purana default · ${_s.inceptionModelId}',
+    'custom' =>
+      'Apna endpoint: base URL + key + model, '
+          'format OpenAI / Anthropic / Gemini',
+    _ => preset.freeLimit,
+  };
+
+  Widget _providerRow(
+    TextProviderPreset preset, {
+    String? subtitle,
+    VoidCallback? onTap,
+  }) {
     final selected = _selectedId == preset.id;
     return InkWell(
       borderRadius: BorderRadius.circular(10),
-      onTap: () => _select(preset.id),
+      onTap: onTap ?? () => _select(preset.id),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
@@ -320,6 +333,115 @@ class _ProviderSettingsCardState extends State<ProviderSettingsCard> {
     );
   }
 
+  /// Band haalat me sirf ye ek row dikhti hai — chuna hua provider.
+  /// Tap karne par list khulti hai, warna screen par jagah nahi ghirti.
+  Widget _selectedProviderRow() {
+    final preset = _selectedPreset;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: _openProviderPicker,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: _accent.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: _accent),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.radio_button_checked_rounded,
+              size: 20,
+              color: _accent,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    preset.label,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (_subtitleFor(preset).isNotEmpty)
+                    Text(
+                      _subtitleFor(preset),
+                      style: const TextStyle(fontSize: 11.5, color: _muted),
+                    ),
+                ],
+              ),
+            ),
+            const Text(
+              'Badlo',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: _accent,
+              ),
+            ),
+            const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 20,
+              color: _accent,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openProviderPicker() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetContext) {
+        Widget row(TextProviderPreset preset) => _providerRow(
+          preset,
+          subtitle: _subtitleFor(preset),
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            _select(preset.id);
+          },
+        );
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Provider chuno',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Chuna hua provider fail ho to Rose purane default '
+                  '(Mercury) par gir kar bata degi.',
+                  style: TextStyle(fontSize: 12, color: _muted, height: 1.4),
+                ),
+                const SizedBox(height: 12),
+                row(legacyMercuryPreset),
+                for (final preset in textProviderPresets) ...[
+                  const SizedBox(height: 8),
+                  row(preset),
+                ],
+                const SizedBox(height: 8),
+                row(customTextProviderPreset),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _keyField(TextEditingController ctrl, String label, String hint) {
     final shown = _shown.contains(ctrl);
     return TextField(
@@ -349,8 +471,9 @@ class _ProviderSettingsCardState extends State<ProviderSettingsCard> {
       children.add(
         const Text(
           'Ye purana default hai. Iski key/model neeche wale Mercury '
-          'card me hai. Koi aur provider chuno to fail hone par Rose '
-          'wapas isi default par aayegi aur bata degi.',
+          'section me hai (band ho to tap karke kholo). Koi aur '
+          'provider chuno to fail hone par Rose wapas isi default par '
+          'aayegi aur bata degi.',
           style: TextStyle(fontSize: 12.5, color: _muted, height: 1.4),
         ),
       );
@@ -524,19 +647,35 @@ class _ProviderSettingsCardState extends State<ProviderSettingsCard> {
     final canFetch =
         preset.id != 'inception' &&
         resolveTextProvider(_draft()).modelsUri != null;
+    // Chhote labels + softWrap band: button text kabhi beech shabd
+    // se nahi tootega (pehle "Test co nnectio n" ban raha tha).
+    const buttonStyle = ButtonStyle(
+      padding: WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+      ),
+      minimumSize: WidgetStatePropertyAll(Size(0, 44)),
+    );
+    Widget buttonLabel(String text) => Text(
+      text,
+      softWrap: false,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
     children.add(
       Row(
         children: [
           Expanded(
             child: FilledButton.icon(
+              style: buttonStyle,
               onPressed: _busy ? null : () => _save(),
               icon: const Icon(Icons.save_rounded, size: 17),
-              label: const Text('Save'),
+              label: buttonLabel('Save'),
             ),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: OutlinedButton.icon(
+              style: buttonStyle,
               onPressed: _busy ? null : _test,
               icon: _busy
                   ? const SizedBox(
@@ -545,16 +684,17 @@ class _ProviderSettingsCardState extends State<ProviderSettingsCard> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.network_check_rounded, size: 17),
-              label: const Text('Test connection'),
+              label: buttonLabel('Test'),
             ),
           ),
           if (canFetch) ...[
             const SizedBox(width: 8),
             Expanded(
               child: OutlinedButton.icon(
+                style: buttonStyle,
                 onPressed: _busy ? null : _fetchModels,
                 icon: const Icon(Icons.cloud_sync_rounded, size: 17),
-                label: const Text('Fetch models'),
+                label: buttonLabel('Models'),
               ),
             ),
           ],
@@ -568,7 +708,7 @@ class _ProviderSettingsCardState extends State<ProviderSettingsCard> {
       children.add(
         const Text(
           'Is format me model list fetch support nahi hai — model naam '
-          'khud likho, Test connection se sach pata chalega.',
+          'khud likho, Test button se sach pata chalega.',
           style: TextStyle(fontSize: 11.5, color: _amber),
         ),
       );
@@ -623,21 +763,9 @@ class _ProviderSettingsCardState extends State<ProviderSettingsCard> {
             style: TextStyle(fontSize: 12, color: _muted, height: 1.4),
           ),
           const SizedBox(height: 12),
-          _providerRow(
-            legacyMercuryPreset,
-            subtitle: 'Purana default · ${_s.inceptionModelId}',
-          ),
-          for (final preset in textProviderPresets) ...[
-            const SizedBox(height: 8),
-            _providerRow(preset),
-          ],
-          const SizedBox(height: 8),
-          _providerRow(
-            customTextProviderPreset,
-            subtitle:
-                'Apna endpoint: base URL + key + model, '
-                'format OpenAI / Anthropic / Gemini',
-          ),
+          // Poori list direct nahi dikhti — sirf chuna hua provider.
+          // Row par tap karne se list bottom sheet me khulti hai.
+          _selectedProviderRow(),
           const SizedBox(height: 14),
           const Divider(height: 1, color: _border),
           const SizedBox(height: 12),

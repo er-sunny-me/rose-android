@@ -551,7 +551,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           const SizedBox(height: 14),
 
-          // Inception Labs Mercury (Non-Voice & Background LLM)
+          // Inception Labs Mercury: jab koi aur provider chuna ho to
+          // ye sirf ek band "Fallback: Mercury" line hai — key/model
+          // fields tabhi dikhte hain jab Mercury khud chuna ho ya
+          // user tap karke khole. Tavily (search) aur background
+          // toggles bhi isi band section ke andar hain.
           Material(
             color: const Color(0xFF131A2B),
             shape: RoundedRectangleBorder(
@@ -559,21 +563,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
               side: const BorderSide(color: Color(0xFF283548)),
             ),
             clipBehavior: Clip.antiAlias,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            child: Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                key: ValueKey(
+                  'mercury-fallback-${s.textProviderId.trim().isEmpty || s.textProviderId.trim() == 'inception'}',
+                ),
+                initiallyExpanded:
+                    s.textProviderId.trim().isEmpty ||
+                    s.textProviderId.trim() == 'inception',
+                tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+                childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                title: Text(
+                  (s.textProviderId.trim().isEmpty ||
+                          s.textProviderId.trim() == 'inception')
+                      ? 'Inception Labs Mercury (Non-Voice & Background)'
+                      : 'Fallback: Mercury',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
+                subtitle: Text(
+                  (s.textProviderId.trim().isEmpty ||
+                          s.textProviderId.trim() == 'inception')
+                      ? 'Purana default text brain + fallback. Background toggles yahin se control hote hain.'
+                      : 'Chuna hua provider fail ho to ye chalega · key/model ke liye tap karke kholo',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF94A3B8),
+                  ),
+                ),
                 children: [
-                const Text(
-                  'Inception Labs Mercury (Non-Voice & Background)',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Purana default text brain + fallback. Upar koi aur provider chuna ho to ye sirf fallback rahega; background toggles yahin se control hote hain.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                ),
-                const SizedBox(height: 10),
                 TextField(
                   controller: _inceptionKeyCtrl,
                   obscureText: _obscureIncKey,
