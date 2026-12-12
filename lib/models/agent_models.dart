@@ -1,21 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import '../services/action_safety.dart';
 
-enum AgentSessionState {
-  idle,
-  connecting,
-  listening,
-  speaking,
-  acting,
-  error,
-}
+enum AgentSessionState { idle, connecting, listening, speaking, acting, error }
 
-enum TranscriptSpeaker {
-  user,
-  agent,
-  system,
-}
+enum TranscriptSpeaker { user, agent, system }
 
 class TranscriptEntry {
   final String id;
@@ -33,13 +23,7 @@ class TranscriptEntry {
   });
 }
 
-enum ActionStatus {
-  running,
-  success,
-  failed,
-  denied,
-  blocked,
-}
+enum ActionStatus { running, success, failed, denied, blocked }
 
 class ActionLogEntry {
   final String id;
@@ -161,6 +145,22 @@ class AgentSettings {
   final String openAiApiKey;
   final String openRouterApiKey;
   final String customProviderApiKey;
+  final String nvidiaApiKey;
+  final String cloudflareApiKey;
+  final String zAiApiKey;
+  final String cloudflareAccountId;
+  // Per-preset model choices (preset id -> model id), so switching
+  // provider never carries another provider's model name along.
+  final Map<String, String> textProviderModels;
+  // Custom provider (user's own endpoint): wire format + base + model.
+  // Its key is customProviderApiKey above.
+  final String customProviderFormat; // openai | anthropic | gemini
+  final String customProviderBaseUrl;
+  final String customProviderModel;
+  // Voice provider: 'gemini' (default, Gemini Live) or 'openai'
+  // (OpenAI Realtime, testing phase). openAiApiKey above is its key.
+  final String voiceProviderId;
+  final String openAiRealtimeModel;
 
   const AgentSettings({
     this.apiKey = '',
@@ -203,6 +203,16 @@ class AgentSettings {
     this.openAiApiKey = '',
     this.openRouterApiKey = '',
     this.customProviderApiKey = '',
+    this.nvidiaApiKey = '',
+    this.cloudflareApiKey = '',
+    this.zAiApiKey = '',
+    this.cloudflareAccountId = '',
+    this.textProviderModels = const {},
+    this.customProviderFormat = 'openai',
+    this.customProviderBaseUrl = '',
+    this.customProviderModel = '',
+    this.voiceProviderId = 'gemini',
+    this.openAiRealtimeModel = 'gpt-realtime-2.1',
   });
 
   static const List<String> reasoningEfforts = ['low', 'medium', 'high'];
@@ -234,11 +244,11 @@ class AgentSettings {
   ];
 
   SafetyPreferences get safetyPreferences => SafetyPreferences(
-        mode: safetyMode,
-        confirmSendMessages: confirmSendMessages,
-        confirmDelete: confirmDeleteActions,
-        confirmSettingsChanges: confirmSettingsChanges,
-      );
+    mode: safetyMode,
+    confirmSendMessages: confirmSendMessages,
+    confirmDelete: confirmDeleteActions,
+    confirmSettingsChanges: confirmSettingsChanges,
+  );
 
   AgentSettings copyWith({
     String? apiKey,
@@ -281,6 +291,16 @@ class AgentSettings {
     String? openAiApiKey,
     String? openRouterApiKey,
     String? customProviderApiKey,
+    String? nvidiaApiKey,
+    String? cloudflareApiKey,
+    String? zAiApiKey,
+    String? cloudflareAccountId,
+    Map<String, String>? textProviderModels,
+    String? customProviderFormat,
+    String? customProviderBaseUrl,
+    String? customProviderModel,
+    String? voiceProviderId,
+    String? openAiRealtimeModel,
   }) {
     return AgentSettings(
       apiKey: apiKey ?? this.apiKey,
@@ -294,8 +314,7 @@ class AgentSettings {
           confirmSensitiveActions ?? this.confirmSensitiveActions,
       safetyMode: safetyMode ?? this.safetyMode,
       confirmSendMessages: confirmSendMessages ?? this.confirmSendMessages,
-      confirmDeleteActions:
-          confirmDeleteActions ?? this.confirmDeleteActions,
+      confirmDeleteActions: confirmDeleteActions ?? this.confirmDeleteActions,
       confirmSettingsChanges:
           confirmSettingsChanges ?? this.confirmSettingsChanges,
       keepAliveInBackground:
@@ -310,8 +329,7 @@ class AgentSettings {
           mercuryAutoNotifications ?? this.mercuryAutoNotifications,
       mercuryAutoMemory: mercuryAutoMemory ?? this.mercuryAutoMemory,
       mercurySilentUnlock: mercurySilentUnlock ?? this.mercurySilentUnlock,
-      mercuryPopupRecovery:
-          mercuryPopupRecovery ?? this.mercuryPopupRecovery,
+      mercuryPopupRecovery: mercuryPopupRecovery ?? this.mercuryPopupRecovery,
       biometricUpiGate: biometricUpiGate ?? this.biometricUpiGate,
       captureActionTimeline:
           captureActionTimeline ?? this.captureActionTimeline,
@@ -335,8 +353,18 @@ class AgentSettings {
       textProviderBaseUrl: textProviderBaseUrl ?? this.textProviderBaseUrl,
       openAiApiKey: openAiApiKey ?? this.openAiApiKey,
       openRouterApiKey: openRouterApiKey ?? this.openRouterApiKey,
-      customProviderApiKey:
-          customProviderApiKey ?? this.customProviderApiKey,
+      customProviderApiKey: customProviderApiKey ?? this.customProviderApiKey,
+      nvidiaApiKey: nvidiaApiKey ?? this.nvidiaApiKey,
+      cloudflareApiKey: cloudflareApiKey ?? this.cloudflareApiKey,
+      zAiApiKey: zAiApiKey ?? this.zAiApiKey,
+      cloudflareAccountId: cloudflareAccountId ?? this.cloudflareAccountId,
+      textProviderModels: textProviderModels ?? this.textProviderModels,
+      customProviderFormat: customProviderFormat ?? this.customProviderFormat,
+      customProviderBaseUrl:
+          customProviderBaseUrl ?? this.customProviderBaseUrl,
+      customProviderModel: customProviderModel ?? this.customProviderModel,
+      voiceProviderId: voiceProviderId ?? this.voiceProviderId,
+      openAiRealtimeModel: openAiRealtimeModel ?? this.openAiRealtimeModel,
     );
   }
 
@@ -348,82 +376,104 @@ class AgentSettings {
     'openAiApiKey',
     'openRouterApiKey',
     'customProviderApiKey',
+    'nvidiaApiKey',
+    'cloudflareApiKey',
+    'zAiApiKey',
   ];
 
   Map<String, String> extractSecrets() => {
-        'apiKey': apiKey,
-        'inceptionApiKey': inceptionApiKey,
-        'tavilyApiKey': tavilyApiKey,
-        'pcBridgeToken': pcBridgeToken,
-        'openAiApiKey': openAiApiKey,
-        'openRouterApiKey': openRouterApiKey,
-        'customProviderApiKey': customProviderApiKey,
-      };
+    'apiKey': apiKey,
+    'inceptionApiKey': inceptionApiKey,
+    'tavilyApiKey': tavilyApiKey,
+    'pcBridgeToken': pcBridgeToken,
+    'openAiApiKey': openAiApiKey,
+    'openRouterApiKey': openRouterApiKey,
+    'customProviderApiKey': customProviderApiKey,
+    'nvidiaApiKey': nvidiaApiKey,
+    'cloudflareApiKey': cloudflareApiKey,
+    'zAiApiKey': zAiApiKey,
+  };
 
   AgentSettings withSecrets(Map<String, String> secrets) => copyWith(
-        apiKey: secrets['apiKey'] ?? apiKey,
-        inceptionApiKey: secrets['inceptionApiKey'] ?? inceptionApiKey,
-        tavilyApiKey: secrets['tavilyApiKey'] ?? tavilyApiKey,
-        pcBridgeToken: secrets['pcBridgeToken'] ?? pcBridgeToken,
-        openAiApiKey: secrets['openAiApiKey'] ?? openAiApiKey,
-        openRouterApiKey: secrets['openRouterApiKey'] ?? openRouterApiKey,
-        customProviderApiKey:
-            secrets['customProviderApiKey'] ?? customProviderApiKey,
-      );
+    apiKey: secrets['apiKey'] ?? apiKey,
+    inceptionApiKey: secrets['inceptionApiKey'] ?? inceptionApiKey,
+    tavilyApiKey: secrets['tavilyApiKey'] ?? tavilyApiKey,
+    pcBridgeToken: secrets['pcBridgeToken'] ?? pcBridgeToken,
+    openAiApiKey: secrets['openAiApiKey'] ?? openAiApiKey,
+    openRouterApiKey: secrets['openRouterApiKey'] ?? openRouterApiKey,
+    customProviderApiKey:
+        secrets['customProviderApiKey'] ?? customProviderApiKey,
+    nvidiaApiKey: secrets['nvidiaApiKey'] ?? nvidiaApiKey,
+    cloudflareApiKey: secrets['cloudflareApiKey'] ?? cloudflareApiKey,
+    zAiApiKey: secrets['zAiApiKey'] ?? zAiApiKey,
+  );
 
   Map<String, dynamic> toPublicJson() => {
-        ...toJson(),
-        'apiKey': '',
-        'inceptionApiKey': '',
-        'tavilyApiKey': '',
-        'pcBridgeToken': '',
-        'openAiApiKey': '',
-        'openRouterApiKey': '',
-        'customProviderApiKey': '',
-      };
+    ...toJson(),
+    'apiKey': '',
+    'inceptionApiKey': '',
+    'tavilyApiKey': '',
+    'pcBridgeToken': '',
+    'openAiApiKey': '',
+    'openRouterApiKey': '',
+    'customProviderApiKey': '',
+    'nvidiaApiKey': '',
+    'cloudflareApiKey': '',
+    'zAiApiKey': '',
+  };
 
   Map<String, dynamic> toJson() => {
-        'apiKey': apiKey,
-        'modelId': modelId,
-        'voiceName': voiceName,
-        'languageMode': languageMode,
-        'sendScreenshots': sendScreenshots,
-        'showFloatingOverlay': showFloatingOverlay,
-        'speakerphone': speakerphone,
-        'confirmSensitiveActions': confirmSensitiveActions,
-        'safetyMode': safetyMode.name,
-        'confirmSendMessages': confirmSendMessages,
-        'confirmDeleteActions': confirmDeleteActions,
-        'confirmSettingsChanges': confirmSettingsChanges,
-        'keepAliveInBackground': keepAliveInBackground,
-        'continuousScreenStream': continuousScreenStream,
-        'inceptionApiKey': inceptionApiKey,
-        'inceptionModelId': inceptionModelId,
-        'useInceptionForNonVoice': useInceptionForNonVoice,
-        'mercuryAutoNotifications': mercuryAutoNotifications,
-        'mercuryAutoMemory': mercuryAutoMemory,
-        'mercurySilentUnlock': mercurySilentUnlock,
-        'mercuryPopupRecovery': mercuryPopupRecovery,
-        'biometricUpiGate': biometricUpiGate,
-        'captureActionTimeline': captureActionTimeline,
-        'pcBridgeUrl': pcBridgeUrl,
-        'pcBridgeToken': pcBridgeToken,
-        'wakeWordEnabled': wakeWordEnabled,
-        'wakeWordThreshold': wakeWordThreshold,
-        'tavilyApiKey': tavilyApiKey,
-        'mercuryReasoningEffort': mercuryReasoningEffort,
-        'morningBriefEnabled': morningBriefEnabled,
-        'morningBriefTime': morningBriefTime,
-        'morningBriefCreatorMode': morningBriefCreatorMode,
-        'morningBriefIncludePromo': morningBriefIncludePromo,
-        'notificationHistoryEnabled': notificationHistoryEnabled,
-        'textProviderId': textProviderId,
-        'textProviderModel': textProviderModel,
-        'textProviderBaseUrl': textProviderBaseUrl,
-        'openAiApiKey': openAiApiKey,
-        'openRouterApiKey': openRouterApiKey,
-        'customProviderApiKey': customProviderApiKey,
-      };
+    'apiKey': apiKey,
+    'modelId': modelId,
+    'voiceName': voiceName,
+    'languageMode': languageMode,
+    'sendScreenshots': sendScreenshots,
+    'showFloatingOverlay': showFloatingOverlay,
+    'speakerphone': speakerphone,
+    'confirmSensitiveActions': confirmSensitiveActions,
+    'safetyMode': safetyMode.name,
+    'confirmSendMessages': confirmSendMessages,
+    'confirmDeleteActions': confirmDeleteActions,
+    'confirmSettingsChanges': confirmSettingsChanges,
+    'keepAliveInBackground': keepAliveInBackground,
+    'continuousScreenStream': continuousScreenStream,
+    'inceptionApiKey': inceptionApiKey,
+    'inceptionModelId': inceptionModelId,
+    'useInceptionForNonVoice': useInceptionForNonVoice,
+    'mercuryAutoNotifications': mercuryAutoNotifications,
+    'mercuryAutoMemory': mercuryAutoMemory,
+    'mercurySilentUnlock': mercurySilentUnlock,
+    'mercuryPopupRecovery': mercuryPopupRecovery,
+    'biometricUpiGate': biometricUpiGate,
+    'captureActionTimeline': captureActionTimeline,
+    'pcBridgeUrl': pcBridgeUrl,
+    'pcBridgeToken': pcBridgeToken,
+    'wakeWordEnabled': wakeWordEnabled,
+    'wakeWordThreshold': wakeWordThreshold,
+    'tavilyApiKey': tavilyApiKey,
+    'mercuryReasoningEffort': mercuryReasoningEffort,
+    'morningBriefEnabled': morningBriefEnabled,
+    'morningBriefTime': morningBriefTime,
+    'morningBriefCreatorMode': morningBriefCreatorMode,
+    'morningBriefIncludePromo': morningBriefIncludePromo,
+    'notificationHistoryEnabled': notificationHistoryEnabled,
+    'textProviderId': textProviderId,
+    'textProviderModel': textProviderModel,
+    'textProviderBaseUrl': textProviderBaseUrl,
+    'openAiApiKey': openAiApiKey,
+    'openRouterApiKey': openRouterApiKey,
+    'customProviderApiKey': customProviderApiKey,
+    'nvidiaApiKey': nvidiaApiKey,
+    'cloudflareApiKey': cloudflareApiKey,
+    'zAiApiKey': zAiApiKey,
+    'cloudflareAccountId': cloudflareAccountId,
+    'textProviderModels': textProviderModels,
+    'customProviderFormat': customProviderFormat,
+    'customProviderBaseUrl': customProviderBaseUrl,
+    'customProviderModel': customProviderModel,
+    'voiceProviderId': voiceProviderId,
+    'openAiRealtimeModel': openAiRealtimeModel,
+  };
 
   factory AgentSettings.fromJsonString(String raw) {
     final map = jsonDecode(raw) as Map<String, dynamic>;
@@ -443,12 +493,11 @@ class AgentSettings {
       safetyMode: map['safetyMode'] != null
           ? SafetyMode.fromName(map['safetyMode'] as String?)
           : ((map['confirmSensitiveActions'] as bool?) ?? true)
-              ? SafetyMode.safe
-              : SafetyMode.balanced,
+          ? SafetyMode.safe
+          : SafetyMode.balanced,
       confirmSendMessages: (map['confirmSendMessages'] as bool?) ?? true,
       confirmDeleteActions: (map['confirmDeleteActions'] as bool?) ?? true,
-      confirmSettingsChanges:
-          (map['confirmSettingsChanges'] as bool?) ?? true,
+      confirmSettingsChanges: (map['confirmSettingsChanges'] as bool?) ?? true,
       keepAliveInBackground: (map['keepAliveInBackground'] as bool?) ?? true,
       continuousScreenStream: (map['continuousScreenStream'] as bool?) ?? false,
       inceptionApiKey: (map['inceptionApiKey'] as String?) ?? '',
@@ -486,6 +535,34 @@ class AgentSettings {
       openAiApiKey: (map['openAiApiKey'] as String?) ?? '',
       openRouterApiKey: (map['openRouterApiKey'] as String?) ?? '',
       customProviderApiKey: (map['customProviderApiKey'] as String?) ?? '',
+      nvidiaApiKey: (map['nvidiaApiKey'] as String?) ?? '',
+      cloudflareApiKey: (map['cloudflareApiKey'] as String?) ?? '',
+      zAiApiKey: (map['zAiApiKey'] as String?) ?? '',
+      cloudflareAccountId: (map['cloudflareAccountId'] as String?) ?? '',
+      textProviderModels: _stringMap(map['textProviderModels']),
+      customProviderFormat:
+          (map['customProviderFormat'] as String?) ?? 'openai',
+      // Legacy custom saves kept base/model in the generic fields.
+      customProviderBaseUrl:
+          (map['customProviderBaseUrl'] as String?) ??
+          ((map['textProviderId'] as String?) == 'custom'
+              ? ((map['textProviderBaseUrl'] as String?) ?? '')
+              : ''),
+      customProviderModel:
+          (map['customProviderModel'] as String?) ??
+          ((map['textProviderId'] as String?) == 'custom'
+              ? ((map['textProviderModel'] as String?) ?? '')
+              : ''),
+      voiceProviderId: (map['voiceProviderId'] as String?) ?? 'gemini',
+      openAiRealtimeModel:
+          (map['openAiRealtimeModel'] as String?) ?? 'gpt-realtime-2.1',
     );
+  }
+
+  static Map<String, String> _stringMap(dynamic raw) {
+    if (raw is! Map) return const {};
+    return {
+      for (final e in raw.entries) e.key.toString(): e.value?.toString() ?? '',
+    };
   }
 }
