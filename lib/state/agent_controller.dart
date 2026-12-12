@@ -9,6 +9,7 @@ import '../services/injection_guard.dart';
 import '../services/morning_brief.dart';
 import '../services/device_bridge.dart';
 import '../services/gemini_live_client.dart';
+import '../services/mercury_voice_client.dart';
 import '../services/openai_realtime_client.dart';
 import '../services/text_brain_client.dart';
 import '../services/text_provider.dart';
@@ -40,12 +41,59 @@ class AgentController extends ChangeNotifier {
   final GeminiLiveClient _geminiLiveClient = GeminiLiveClient();
   final OpenAiRealtimeClient _openAiRealtimeClient = OpenAiRealtimeClient();
   final TextBrainClient _textBrainClient = TextBrainClient();
+  late final MercuryVoiceClient _mercuryVoiceClient = MercuryVoiceClient(
+    speech: NativeSpeechBridge(),
+    brain: _runMercuryVoiceBrain,
+  );
 
   /// Voice provider chosen in Settings: Gemini Live by default,
-  /// OpenAI Realtime only when the user picked it (testing phase).
-  VoiceClient get _liveClient => _settings.voiceProviderId == 'openai'
-      ? _openAiRealtimeClient
-      : _geminiLiveClient;
+  /// OpenAI Realtime or Mercury Voice only when the user picked it.
+  VoiceClient get _liveClient => switch (_settings.voiceProviderId) {
+    'openai' => _openAiRealtimeClient,
+    'mercury' => _mercuryVoiceClient,
+    _ => _geminiLiveClient,
+  };
+
+  bool get _isMercuryVoice => _settings.voiceProviderId == 'mercury';
+
+  /// One Mercury Voice turn: Mercury text-brain tool loop (same
+  /// tools + safety/confirm path as typed tasks), forced to the
+  /// Inception provider with the Mercury Voice model from Settings.
+  Future<String> _runMercuryVoiceBrain(
+    String prompt,
+    List<Map<String, dynamic>> history,
+  ) async {
+    String memCtx = '';
+    try {
+      memCtx = await _bridge.getMemoryContextSnapshot();
+    } catch (_) {}
+    final preset = textProviderPresetById('inception');
+    return _textBrainClient.runAgentTask(
+      settings: _settings,
+      provider: ResolvedTextProvider(
+        preset: preset,
+        baseUrl: preset.baseUrl,
+        apiKey: _settings.inceptionApiKey,
+        model: _settings.mercuryVoiceModel.trim().isEmpty
+            ? 'mercury-voice'
+            : _settings.mercuryVoiceModel.trim(),
+      ),
+      userPrompt: prompt,
+      memoryContext: memCtx,
+      priorHistory: history,
+      reasoningEffort: _settings.mercuryReasoningEffort,
+      customSystemPrompt:
+          'You are Rose, a Hinglish voice assistant on the user\'s '
+          'Android phone, speaking through phone text-to-speech. '
+          'Reply in short spoken Hinglish (1-3 sentences unless asked '
+          'for detail), never markdown, never read raw JSON aloud. '
+          'Use tools to actually do tasks and verify before claiming '
+          'done. Match the user\'s language.',
+      onToolCall: (name, args) =>
+          _mercuryVoiceClient.onToolCall?.call(name, args) ??
+          Future.value({'ok': false, 'error': 'tool handler not wired'}),
+    );
+  }
   late final ToolExecutor _toolExecutor;
 
   AgentSettings _settings = const AgentSettings();
@@ -561,6 +609,7 @@ class AgentController extends ChangeNotifier {
   void _wireLiveClient() {
     _wireVoiceClient(_geminiLiveClient);
     _wireVoiceClient(_openAiRealtimeClient);
+    _wireVoiceClient(_mercuryVoiceClient);
   }
 
   void _wireVoiceClient(VoiceClient client) {
@@ -571,7 +620,11 @@ class AgentController extends ChangeNotifier {
       _statusMessage = 'Listening — speak naturally';
       _addSystemMessage(isReconnect
           ? 'Reconnected to ${client.displayName} — bolte raho, sun rahi hu.'
-          : 'Connected to ${client.displayName} (${client is GeminiLiveClient ? _settings.modelId : _settings.openAiRealtimeModel}).');
+          : 'Connected to ${client.displayName} (${switch (client) {
+              GeminiLiveClient() => _settings.modelId,
+              MercuryVoiceClient() => _settings.mercuryVoiceModel,
+              _ => _settings.openAiRealtimeModel,
+            }}).');
       if (_connectingMicBuffer.isNotEmpty) {
         final buffered = List<Uint8List>.from(_connectingMicBuffer);
         _connectingMicBuffer.clear();
@@ -864,7 +917,17 @@ class AgentController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (!useOpenAiVoice && _settings.apiKey.trim().isEmpty) {
+    if (_isMercuryVoice && _settings.inceptionApiKey.trim().isEmpty) {
+      _lastError =
+          'Mercury Voice ke liye Settings mein Inception API key add '
+          'karein, ya voice provider Gemini Live rakhein.';
+      _sessionState = AgentSessionState.error;
+      notifyListeners();
+      return;
+    }
+    if (!useOpenAiVoice &&
+        !_isMercuryVoice &&
+        _settings.apiKey.trim().isEmpty) {
       _lastError = 'Please add your Gemini API Key in Settings first.';
       _sessionState = AgentSessionState.error;
       notifyListeners();
@@ -906,7 +969,9 @@ class AgentController extends ChangeNotifier {
       );
 
       await _micSub?.cancel();
-      _micSub = _bridge.micAudioStream.listen((pcmBytes) {
+      // Mercury Voice: SpeechRecognizer owns the mic, no PCM stream.
+      if (!_isMercuryVoice) {
+        _micSub = _bridge.micAudioStream.listen((pcmBytes) {
         if (_liveClient.isConnected) {
           _liveClient.sendAudioChunk(pcmBytes);
         } else if (isSessionActive) {
@@ -922,10 +987,12 @@ class AgentController extends ChangeNotifier {
             _connectingMicBuffer.add(pcmBytes);
           }
         }
-      });
+        });
+      }
 
-      final audioFuture =
-          _bridge.startAudio(speakerphone: _settings.speakerphone);
+      final audioFuture = _isMercuryVoice
+          ? Future<bool>.value(true)
+          : _bridge.startAudio(speakerphone: _settings.speakerphone);
       String memCtx = '';
       try {
         memCtx = await _bridge.getMemoryContextSnapshot();
@@ -1052,6 +1119,7 @@ class AgentController extends ChangeNotifier {
     _micSub = null;
     await _geminiLiveClient.disconnect();
     await _openAiRealtimeClient.disconnect();
+    await _mercuryVoiceClient.disconnect();
     await _bridge.stopAudio();
     _setSessionScreenKeep(false);
     if (_settings.keepAliveInBackground) {
@@ -1169,6 +1237,9 @@ class AgentController extends ChangeNotifier {
 
   Future<void> toggleMute() async {
     _muted = !_muted;
+    if (_isMercuryVoice) {
+      await _mercuryVoiceClient.setMuted(_muted);
+    }
     await _bridge.setMuted(_muted);
     notifyListeners();
   }

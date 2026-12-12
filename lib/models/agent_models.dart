@@ -157,10 +157,14 @@ class AgentSettings {
   final String customProviderFormat; // openai | anthropic | gemini
   final String customProviderBaseUrl;
   final String customProviderModel;
-  // Voice provider: 'gemini' (default, Gemini Live) or 'openai'
-  // (OpenAI Realtime, testing phase). openAiApiKey above is its key.
+  // Voice provider: 'gemini' (default, Gemini Live), 'openai'
+  // (OpenAI Realtime, testing phase) or 'mercury' (Mercury Voice:
+  // phone STT/TTS + Mercury text brain). openAiApiKey above is the
+  // Realtime key; Mercury Voice reuses inceptionApiKey.
   final String voiceProviderId;
   final String openAiRealtimeModel;
+  // Mercury Voice model id (editable; docs list 'mercury-voice').
+  final String mercuryVoiceModel;
 
   const AgentSettings({
     this.apiKey = '',
@@ -213,6 +217,7 @@ class AgentSettings {
     this.customProviderModel = '',
     this.voiceProviderId = 'gemini',
     this.openAiRealtimeModel = 'gpt-realtime-2.1',
+    this.mercuryVoiceModel = 'mercury-voice',
   });
 
   static const List<String> reasoningEfforts = ['low', 'medium', 'high'];
@@ -301,6 +306,7 @@ class AgentSettings {
     String? customProviderModel,
     String? voiceProviderId,
     String? openAiRealtimeModel,
+    String? mercuryVoiceModel,
   }) {
     return AgentSettings(
       apiKey: apiKey ?? this.apiKey,
@@ -365,6 +371,7 @@ class AgentSettings {
       customProviderModel: customProviderModel ?? this.customProviderModel,
       voiceProviderId: voiceProviderId ?? this.voiceProviderId,
       openAiRealtimeModel: openAiRealtimeModel ?? this.openAiRealtimeModel,
+      mercuryVoiceModel: mercuryVoiceModel ?? this.mercuryVoiceModel,
     );
   }
 
@@ -473,6 +480,7 @@ class AgentSettings {
     'customProviderModel': customProviderModel,
     'voiceProviderId': voiceProviderId,
     'openAiRealtimeModel': openAiRealtimeModel,
+    'mercuryVoiceModel': mercuryVoiceModel,
   };
 
   factory AgentSettings.fromJsonString(String raw) {
@@ -556,6 +564,8 @@ class AgentSettings {
       voiceProviderId: (map['voiceProviderId'] as String?) ?? 'gemini',
       openAiRealtimeModel:
           (map['openAiRealtimeModel'] as String?) ?? 'gpt-realtime-2.1',
+      mercuryVoiceModel:
+          (map['mercuryVoiceModel'] as String?) ?? 'mercury-voice',
     );
   }
 

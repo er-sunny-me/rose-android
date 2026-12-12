@@ -781,28 +781,81 @@ class _ProviderSettingsCardState extends State<ProviderSettingsCard> {
   }
 }
 
-/// Voice provider picker at the bottom of Settings: Gemini Live
-/// (default) or OpenAI Realtime with a clear "Testing phase" label.
+/// Voice provider switch at the TOP of Settings: one row showing
+/// the selected provider, tap opens the list (Gemini Live default,
+/// OpenAI Realtime testing, Mercury Voice). Only the selected
+/// provider's config shows below the row.
 class VoiceProviderCard extends StatefulWidget {
   final AgentController controller;
-  const VoiceProviderCard({super.key, required this.controller});
+
+  /// Gemini key/model/voice/language config, built by Settings
+  /// (its text controllers live there). Shown only when Gemini
+  /// Live is the selected voice provider.
+  final Widget? geminiConfig;
+
+  const VoiceProviderCard({
+    super.key,
+    required this.controller,
+    this.geminiConfig,
+  });
 
   @override
   State<VoiceProviderCard> createState() => _VoiceProviderCardState();
 }
 
+class _VoiceOption {
+  final String id;
+  final String title;
+  final String subtitle;
+  final bool testing;
+  const _VoiceOption(this.id, this.title, this.subtitle, {this.testing = false});
+}
+
+const _voiceOptions = [
+  _VoiceOption(
+    'gemini',
+    'Gemini Live',
+    'Default · Gemini key + Live model, sabse tez live voice',
+  ),
+  _VoiceOption(
+    'openai',
+    'OpenAI Realtime',
+    'Apni OpenAI key chahiye · live screen stream nahi',
+    testing: true,
+  ),
+  _VoiceOption(
+    'mercury',
+    'Mercury Voice',
+    '100M free tokens (one-time) se chalta hai; phone STT/TTS + Mercury brain',
+    testing: true,
+  ),
+];
+
 class _VoiceProviderCardState extends State<VoiceProviderCard> {
   final _openAiKey = TextEditingController();
   final _realtimeModel = TextEditingController();
+  final _inceptionKey = TextEditingController();
+  final _mercuryModel = TextEditingController();
   final Map<TextEditingController, String> _synced = {};
-  bool _showKey = false;
+  bool _showOpenAiKey = false;
+  bool _showInceptionKey = false;
 
   AgentSettings get _s => widget.controller.settings;
-  bool get _openAiSelected => _s.voiceProviderId == 'openai';
+
+  String get _selectedId => switch (_s.voiceProviderId) {
+    'openai' => 'openai',
+    'mercury' => 'mercury',
+    _ => 'gemini',
+  };
+
+  _VoiceOption get _selected =>
+      _voiceOptions.firstWhere((o) => o.id == _selectedId);
 
   List<(TextEditingController, String)> _fieldValues() => [
     (_openAiKey, _s.openAiApiKey),
     (_realtimeModel, _s.openAiRealtimeModel),
+    (_inceptionKey, _s.inceptionApiKey),
+    (_mercuryModel, _s.mercuryVoiceModel),
   ];
 
   void _syncFromSettings() {
@@ -829,18 +882,20 @@ class _VoiceProviderCardState extends State<VoiceProviderCard> {
     widget.controller.removeListener(_syncFromSettings);
     _openAiKey.dispose();
     _realtimeModel.dispose();
+    _inceptionKey.dispose();
+    _mercuryModel.dispose();
     super.dispose();
   }
 
-  Future<void> _save() async {
+  String _keepIfEmpty(String field, String existing) =>
+      field.trim().isEmpty ? existing : field.trim();
+
+  Future<void> _saveOpenAi() async {
     await widget.controller.updateSettings(
       _s.copyWith(
-        openAiApiKey: _openAiKey.text.trim().isEmpty
-            ? _s.openAiApiKey
-            : _openAiKey.text.trim(),
-        openAiRealtimeModel: _realtimeModel.text.trim().isEmpty
-            ? _s.openAiRealtimeModel
-            : _realtimeModel.text.trim(),
+        openAiApiKey: _keepIfEmpty(_openAiKey.text, _s.openAiApiKey),
+        openAiRealtimeModel:
+            _keepIfEmpty(_realtimeModel.text, _s.openAiRealtimeModel),
       ),
     );
     if (!mounted) return;
@@ -849,13 +904,22 @@ class _VoiceProviderCardState extends State<VoiceProviderCard> {
     );
   }
 
-  Widget _row({
-    required bool selected,
-    required String title,
-    required String subtitle,
-    Widget? badge,
-    required VoidCallback onTap,
-  }) {
+  Future<void> _saveMercury() async {
+    await widget.controller.updateSettings(
+      _s.copyWith(
+        inceptionApiKey: _keepIfEmpty(_inceptionKey.text, _s.inceptionApiKey),
+        mercuryVoiceModel:
+            _keepIfEmpty(_mercuryModel.text, _s.mercuryVoiceModel),
+      ),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Mercury Voice settings saved')),
+    );
+  }
+
+  Widget _optionRow(_VoiceOption option, {required VoidCallback onTap}) {
+    final selected = _selectedId == option.id;
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: onTap,
@@ -886,20 +950,25 @@ class _VoiceProviderCardState extends State<VoiceProviderCard> {
                 children: [
                   Row(
                     children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+                      Flexible(
+                        child: Text(
+                          option.title,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
                         ),
                       ),
-                      if (badge != null) ...[const SizedBox(width: 8), badge],
+                      if (option.testing) ...[
+                        const SizedBox(width: 8),
+                        _badge('Testing phase', _amber),
+                      ],
                     ],
                   ),
                   Text(
-                    subtitle,
+                    option.subtitle,
                     style: const TextStyle(fontSize: 11.5, color: _muted),
                   ),
                 ],
@@ -912,6 +981,258 @@ class _VoiceProviderCardState extends State<VoiceProviderCard> {
     );
   }
 
+  /// Band haalat me sirf chuna hua provider ek row me; tap par list.
+  Widget _selectedRow() {
+    final option = _selected;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: _openPicker,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: _accent.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: _accent),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.radio_button_checked_rounded,
+              size: 20,
+              color: _accent,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          option.title,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (option.testing) ...[
+                        const SizedBox(width: 8),
+                        _badge('Testing phase', _amber),
+                      ],
+                    ],
+                  ),
+                  Text(
+                    option.subtitle,
+                    style: const TextStyle(fontSize: 11.5, color: _muted),
+                  ),
+                ],
+              ),
+            ),
+            const Text(
+              'Badlo',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: _accent,
+              ),
+            ),
+            const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 20,
+              color: _accent,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openPicker() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Voice provider chuno',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Agla voice session (orb ya Hey Rose) chune hue '
+                'provider se chalega.',
+                style: TextStyle(fontSize: 12, color: _muted, height: 1.4),
+              ),
+              const SizedBox(height: 12),
+              for (final option in _voiceOptions) ...[
+                _optionRow(
+                  option,
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    widget.controller.updateSettings(
+                      _s.copyWith(voiceProviderId: option.id),
+                    );
+                  },
+                ),
+                const SizedBox(height: 8),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _keyField(
+    TextEditingController ctrl,
+    String label,
+    String hint,
+    bool shown,
+    VoidCallback toggle,
+  ) {
+    return TextField(
+      controller: ctrl,
+      obscureText: !shown,
+      autocorrect: false,
+      enableSuggestions: false,
+      decoration: _dec(
+        label,
+        hint: hint,
+        suffix: IconButton(
+          icon: Icon(
+            shown ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+          ),
+          onPressed: toggle,
+        ),
+      ),
+    );
+  }
+
+  Widget _openAiConfig() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Sach ye hai: ye abhi testing phase me hai — code + mock '
+          'tests taiyaar hain, lekin asal key se live audio, '
+          'barge-in aur tool flow abhi phone par verify nahi hue. '
+          'Key hai to try karo; dikkat aaye to Gemini Live par '
+          'wapas aa jao.',
+          style: TextStyle(fontSize: 12.5, color: _amber, height: 1.4),
+        ),
+        const SizedBox(height: 10),
+        _keyField(
+          _openAiKey,
+          'OpenAI API Key',
+          'sk-...',
+          _showOpenAiKey,
+          () => setState(() => _showOpenAiKey = !_showOpenAiKey),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _realtimeModel,
+          autocorrect: false,
+          decoration: _dec('Realtime model', hint: 'gpt-realtime-2.1'),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: _saveOpenAi,
+            icon: const Icon(Icons.save_rounded, size: 17),
+            label: const Text('Save'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _mercuryConfig() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Mercury khud text model hai — phone sunta hai (STT), '
+          'Mercury sochta hai, phone bolta hai (TTS). 100M free '
+          'tokens (one-time) se chalta hai, payment details nahi '
+          'lagte. Turn-by-turn hai: Rose bol rahi ho tab beech me '
+          'tokna (barge-in) nahi chalega.',
+          style: TextStyle(fontSize: 12.5, color: _muted, height: 1.4),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Note: Inception API 28 Dec 2026 ke baad band ho sakta '
+          'hai (docs).',
+          style: TextStyle(fontSize: 12, color: _amber, height: 1.4),
+        ),
+        const SizedBox(height: 10),
+        _keyField(
+          _inceptionKey,
+          'Inception API Key',
+          'inc_...',
+          _showInceptionKey,
+          () => setState(() => _showInceptionKey = !_showInceptionKey),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _mercuryModel,
+          autocorrect: false,
+          decoration: _dec('Mercury Voice model', hint: 'mercury-voice'),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final model in ['mercury-voice', 'mercury-3'])
+              ChoiceChip(
+                label: Text(model),
+                selected: _mercuryModel.text.trim() == model,
+                onSelected: (_) => setState(() => _mercuryModel.text = model),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(
+          initialValue: AgentSettings.reasoningEfforts
+                  .contains(_s.mercuryReasoningEffort)
+              ? _s.mercuryReasoningEffort
+              : 'high',
+          isExpanded: true,
+          decoration: _dec('Mercury Reasoning Effort'),
+          items: AgentSettings.reasoningEfforts
+              .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+              .toList(),
+          onChanged: (val) {
+            if (val != null) {
+              widget.controller.updateSettings(
+                _s.copyWith(mercuryReasoningEffort: val),
+              );
+            }
+          },
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: _saveMercury,
+            icon: const Icon(Icons.save_rounded, size: 17),
+            label: const Text('Save'),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return _cardShell(
@@ -919,73 +1240,23 @@ class _VoiceProviderCardState extends State<VoiceProviderCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Voice Provider',
+            'Live Voice',
             style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
           ),
           const SizedBox(height: 12),
-          _row(
-            selected: !_openAiSelected,
-            title: 'Gemini Live',
-            subtitle: 'Default · upar wali Gemini key + Live model',
-            onTap: () => widget.controller.updateSettings(
-              _s.copyWith(voiceProviderId: 'gemini'),
-            ),
-          ),
-          const SizedBox(height: 8),
-          _row(
-            selected: _openAiSelected,
-            title: 'OpenAI Realtime',
-            subtitle: 'Apni OpenAI key chahiye · live screen stream nahi',
-            badge: _badge('Testing phase', _amber),
-            onTap: () => widget.controller.updateSettings(
-              _s.copyWith(voiceProviderId: 'openai'),
-            ),
-          ),
-          if (_openAiSelected) ...[
-            const SizedBox(height: 12),
-            const Text(
-              'Sach ye hai: ye abhi testing phase me hai — code + mock '
-              'tests taiyaar hain, lekin asal key se live audio, '
-              'barge-in aur tool flow abhi phone par verify nahi hue. '
-              'Key hai to try karo; dikkat aaye to Gemini Live par '
-              'wapas aa jao.',
-              style: TextStyle(fontSize: 12.5, color: _amber, height: 1.4),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _openAiKey,
-              obscureText: !_showKey,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: _dec(
-                'OpenAI API Key',
-                hint: 'sk-...',
-                suffix: IconButton(
-                  icon: Icon(
-                    _showKey
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                  ),
-                  onPressed: () => setState(() => _showKey = !_showKey),
+          _selectedRow(),
+          const SizedBox(height: 14),
+          const Divider(height: 1, color: _border),
+          const SizedBox(height: 12),
+          switch (_selectedId) {
+            'openai' => _openAiConfig(),
+            'mercury' => _mercuryConfig(),
+            _ => widget.geminiConfig ??
+                const Text(
+                  'Gemini key + Live model settings yahin aati hain.',
+                  style: TextStyle(fontSize: 12.5, color: _muted),
                 ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _realtimeModel,
-              autocorrect: false,
-              decoration: _dec('Realtime model', hint: 'gpt-realtime-2.1'),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _save,
-                icon: const Icon(Icons.save_rounded, size: 17),
-                label: const Text('Save'),
-              ),
-            ),
-          ],
+          },
         ],
       ),
     );

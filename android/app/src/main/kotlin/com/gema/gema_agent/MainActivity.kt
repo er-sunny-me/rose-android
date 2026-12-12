@@ -36,6 +36,7 @@ class MainActivity : FlutterActivity() {
         private const val AUDIO_STREAM_CHANNEL = "com.gema.agent/audio_in"
         private const val CAMERA_STREAM_CHANNEL = "com.gema.agent/camera_frames"
         private const val EVENTS_CHANNEL = "com.gema.agent/events"
+        private const val SPEECH_EVENTS_CHANNEL = "com.gema.agent/speech_events"
         private const val REQ_PERMISSIONS = 1001
         private const val REQ_ASSISTANT_ROLE = 1002
         private const val REQ_XYZ_PERMISSION = 1003
@@ -60,6 +61,13 @@ class MainActivity : FlutterActivity() {
     private var cameraSink: EventChannel.EventSink? = null
     @Volatile
     private var eventSink: EventChannel.EventSink? = null
+    @Volatile
+    private var speechSink: EventChannel.EventSink? = null
+    private val speechEngine: MercurySpeechEngine by lazy {
+        MercurySpeechEngine(applicationContext) { payload ->
+            mainHandler.post { speechSink?.success(payload) }
+        }
+    }
     @Volatile
     private var pendingAssistWake: Boolean = false
     @Volatile
@@ -375,6 +383,17 @@ class MainActivity : FlutterActivity() {
                 }
             })
 
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, SPEECH_EVENTS_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    speechSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    speechSink = null
+                }
+            })
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CONTROL_CHANNEL)
             .setMethodCallHandler { call, result ->
                 handleControlCall(call, result)
@@ -551,6 +570,27 @@ class MainActivity : FlutterActivity() {
             "setSpeakerphone" -> {
                 val enabled = call.argument<Boolean>("enabled") ?: true
                 audioEngine.setSpeakerphone(enabled)
+                result.success(true)
+            }
+
+            // Mercury Voice phone STT/TTS pipeline
+            "startSpeechRecognition" -> {
+                val locale = call.argument<String>("locale") ?: "hi-IN"
+                speechEngine.startListening(locale)
+                result.success(true)
+            }
+            "stopSpeechRecognition" -> {
+                speechEngine.stopListening()
+                result.success(true)
+            }
+            "speakText" -> {
+                val text = call.argument<String>("text") ?: ""
+                val locale = call.argument<String>("locale") ?: "hi-IN"
+                speechEngine.speak(text, locale)
+                result.success(true)
+            }
+            "stopSpeaking" -> {
+                speechEngine.stopSpeaking()
                 result.success(true)
             }
 
@@ -1394,6 +1434,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        speechEngine.shutdown()
         cameraStreamer.stop()
         audioEngine.stop()
         AgentAccessibilityService.onStatusChanged = null

@@ -15,11 +15,14 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: SingleChildScrollView(
-              child: Column(
+              child: AnimatedBuilder(
+                animation: controller,
+                builder: (context, _) => Column(
                 children: [
                   ProviderSettingsCard(controller: controller),
                   VoiceProviderCard(controller: controller),
                 ],
+                ),
               ),
             ),
           ),
@@ -30,7 +33,7 @@ void main() {
       // Band haalat: sirf chuna hua provider (default Mercury) ek
       // row me hai, poori list direct nahi dikhti.
       expect(find.text('Inception Mercury (purana default)'), findsWidgets);
-      expect(find.text('Badlo'), findsOneWidget);
+      expect(find.text('Badlo'), findsNWidgets(2));
       for (final label in [
         'Google Gemini',
         'NVIDIA NIM',
@@ -41,13 +44,16 @@ void main() {
       ]) {
         expect(find.text(label), findsNothing, reason: label);
       }
-      // Voice: Gemini default + OpenAI Realtime testing label.
+      // Voice switch: sirf chuna hua (Gemini Live default) ek row
+      // me dikhta hai, baaki list tap par khulti hai.
+      expect(find.text('Live Voice'), findsOneWidget);
       expect(find.text('Gemini Live'), findsOneWidget);
-      expect(find.text('OpenAI Realtime'), findsOneWidget);
-      expect(find.text('Testing phase'), findsOneWidget);
+      expect(find.text('OpenAI Realtime'), findsNothing);
+      expect(find.text('Mercury Voice'), findsNothing);
+      expect(find.text('Badlo'), findsNWidgets(2));
 
       // Row par tap: bottom sheet me poori list khulti hai.
-      await tester.tap(find.text('Badlo'));
+      await tester.tap(find.text('Badlo').first);
       await tester.pumpAndSettle();
       for (final label in [
         'Google Gemini',
@@ -73,6 +79,28 @@ void main() {
       expect(find.text('Test connection'), findsNothing);
       expect(find.text('Fetch models'), findsNothing);
       expect(find.text('Cloudflare Workers AI'), findsNothing);
+
+      // Voice row tap: list me teeno provider, testing labels ke saath.
+      await tester.tap(find.text('Gemini Live'));
+      await tester.pumpAndSettle();
+      expect(find.text('Voice provider chuno'), findsOneWidget);
+      expect(find.text('OpenAI Realtime'), findsOneWidget);
+      expect(find.text('Mercury Voice'), findsOneWidget);
+      expect(find.text('Testing phase'), findsNWidgets(2));
+      expect(
+        find.textContaining('100M free tokens'),
+        findsOneWidget,
+      );
+
+      // Mercury chuno: sirf Mercury config dikhta hai.
+      await tester.tap(find.text('Mercury Voice'));
+      await tester.pumpAndSettle();
+      expect(controller.settings.voiceProviderId, 'mercury');
+      expect(find.text('Mercury Voice'), findsOneWidget);
+      expect(find.text('Inception API Key'), findsOneWidget);
+      expect(find.text('Mercury Voice model'), findsOneWidget);
+      expect(find.textContaining('28 Dec 2026'), findsOneWidget);
+      expect(find.text('OpenAI API Key'), findsNothing);
 
       controller.dispose();
       await tester.pumpWidget(const SizedBox());

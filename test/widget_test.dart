@@ -321,7 +321,8 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.tune_rounded));
     await tester.pump();
-    expect(find.text('Gemini Live Configuration'), findsOneWidget);
+    expect(find.text('Voice Provider'), findsOneWidget);
+    expect(find.text('Gemini Live'), findsWidgets);
 
     await tester.tap(find.byIcon(Icons.shield_outlined));
     await tester.pump();

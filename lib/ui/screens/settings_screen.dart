@@ -349,15 +349,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'Gemini Live Configuration',
+            'Voice Provider',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 4),
           const Text(
-            'Apni Gemini API key, Live model, aur voice behavior configure karein. Koi key field khali chhoda to purani saved key hi rahegi, mitegi nahi.',
+            'Live voice kis provider se chale — Gemini Live, OpenAI '
+            'Realtime ya Mercury Voice. Sirf chune hue provider ki '
+            'settings neeche dikhti hain. Koi key field khali chhoda '
+            'to purani saved key hi rahegi, mitegi nahi.',
             style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
           ),
           const SizedBox(height: 16),
+
+          VoiceProviderCard(
+            controller: c,
+            geminiConfig: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
 
           // API Key Card
           Container(
@@ -542,6 +551,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     }
                   },
                 ),
+              ],
+            ),
+          ),
+
               ],
             ),
           ),
@@ -1088,9 +1101,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
 
-          const SizedBox(height: 14),
-
-          VoiceProviderCard(controller: c),
         ],
       ),
     );
