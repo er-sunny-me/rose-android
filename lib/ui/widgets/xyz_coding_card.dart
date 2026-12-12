@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/device_bridge.dart';
-import '../../services/skills.dart';
 import '../../services/xyz_ide.dart';
 
 /// Settings card: Xyz.IDE Coding connection status, one-time setup
-/// (permission + allow-external-apps guide), ping test, skills list.
+/// (permission + allow-external-apps guide), ping test.
+/// Skills apne alag SkillsCard me hain (Settings).
 class XyzCodingCard extends StatefulWidget {
   const XyzCodingCard({super.key});
 
@@ -29,7 +29,6 @@ class _XyzCodingCardState extends State<XyzCodingCard> {
 
   Future<void> _refresh() async {
     final st = await _xyz.status();
-    await SkillsRegistry.instance.ensureLoaded();
     if (!mounted) return;
     setState(() => _status = st);
   }
@@ -93,7 +92,6 @@ class _XyzCodingCardState extends State<XyzCodingCard> {
   Widget build(BuildContext context) {
     final installed = _status?['installed'] as bool?;
     final permission = _status?['permissionGranted'] as bool?;
-    final skills = SkillsRegistry.instance;
 
     return Material(
       color: const Color(0xFF131A2B),
@@ -168,76 +166,6 @@ class _XyzCodingCardState extends State<XyzCodingCard> {
                 style: const TextStyle(fontSize: 12.5, height: 1.4),
               ),
             ],
-            const Divider(height: 28, color: Color(0xFF233044)),
-            const Text(
-              'Skills',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 6),
-            if (skills.skills.isEmpty)
-              const Text(
-                'Skills load ho rahi hain...',
-                style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-              )
-            else
-              for (final skill in skills.skills)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        skills.active.contains(skill.name)
-                            ? Icons.bolt
-                            : Icons.bolt_outlined,
-                        size: 18,
-                        color: skills.active.contains(skill.name)
-                            ? const Color(0xFF34D399)
-                            : const Color(0xFF94A3B8),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${skill.name}'
-                              '${skills.active.contains(skill.name) ? '  ·  ACTIVE' : ''}',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              skill.description,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: Color(0xFF94A3B8),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () async {
-                                if (skills.active.contains(skill.name)) {
-                                  await skills.deactivate(skill.name);
-                                } else {
-                                  await skills.activate(skill.name);
-                                }
-                                if (mounted) setState(() {});
-                              },
-                        child: Text(
-                          skills.active.contains(skill.name)
-                              ? 'Band karo'
-                              : 'ON karo',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
           ],
         ),
       ),

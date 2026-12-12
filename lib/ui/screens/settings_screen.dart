@@ -3,6 +3,7 @@ import '../../models/agent_models.dart';
 import '../../services/action_safety.dart';
 import '../../state/agent_controller.dart';
 import '../widgets/provider_settings_card.dart';
+import '../widgets/skills_card.dart';
 import '../widgets/xyz_coding_card.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -791,6 +792,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 14),
 
           const XyzCodingCard(),
+
+          const SizedBox(height: 14),
+
+          const SkillsCard(),
 
           const SizedBox(height: 14),
 
