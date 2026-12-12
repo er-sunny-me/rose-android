@@ -1,0 +1,16 @@
+GitHub repo About — copy-paste guide
+====================================
+
+The API token cannot edit the repo About (403), so set it once by hand:
+repo page (github.com/er-sunny-me/rose-android) > About section (top right)
+> gear icon > paste the description, add the topics, save.
+
+Description:
+Rose — a voice-first AI assistant for Android. Speak or type, she gets it done: controls apps, reads notifications, works offline in Hinglish, remembers, and keeps you safe with confirm cards. Built with Flutter + Kotlin.
+
+Website:
+https://github.com/er-sunny-me/rose-android/tree/dev
+
+Topics (type each one and press Enter):
+android, flutter, ai-assistant, voice-assistant, gemini, hinglish,
+accessibility, mcp, kotlin, automation
