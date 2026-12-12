@@ -6,13 +6,11 @@ import 'package:http/http.dart' as http;
 import '../models/agent_models.dart';
 import 'agent_tools.dart';
 import 'skills.dart';
+import 'voice_client.dart';
 
-typedef ToolCallHandler = Future<Map<String, dynamic>> Function(
-  String name,
-  Map<String, dynamic> args,
-);
+typedef ToolCallHandler = VoiceToolCallHandler;
 
-class GeminiLiveClient {
+class GeminiLiveClient extends VoiceClient {
   static const String _wsBase =
       'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 
@@ -31,19 +29,12 @@ class GeminiLiveClient {
   Timer? _reconnectTimer;
   static const int _maxReconnectAttempts = 3;
 
-  void Function()? onSetupComplete;
-  void Function(Uint8List pcm24k)? onAudioOut;
-  void Function(String text, bool finished)? onInputTranscript;
-  void Function(String text, bool finished)? onOutputTranscript;
-  void Function()? onInterrupted;
-  void Function()? onTurnComplete;
-  void Function(String message)? onError;
-  void Function()? onDisconnected;
-  void Function(int attempt)? onReconnecting;
 
-  ToolCallHandler? onToolCall;
-
+  @override
   bool get isConnected => _socket != null && _setupCompleted;
+
+  @override
+  String get displayName => 'Gemini Live';
 
   static Future<List<String>> fetchLiveModels(String apiKey) async {
     final cleanKey = apiKey.trim();
@@ -78,6 +69,7 @@ class GeminiLiveClient {
     return liveIds;
   }
 
+  @override
   Future<void> connect(
     AgentSettings settings, {
     String memoryContext = '',
@@ -261,6 +253,7 @@ Capabilities & Tools:
 ''';
   }
 
+  @override
   void sendAudioChunk(Uint8List pcm16k) {
     if (!isConnected || pcm16k.isEmpty) return;
     _sendJson({
@@ -273,6 +266,7 @@ Capabilities & Tools:
     });
   }
 
+  @override
   Future<void> sendVideoFrame(String base64Jpeg) async {
     if (!isConnected || base64Jpeg.isEmpty) return;
     _sendJson({
@@ -285,6 +279,7 @@ Capabilities & Tools:
     });
   }
 
+  @override
   void sendTextPrompt(String text) {
     if (!isConnected || text.trim().isEmpty) return;
     _sendJson({
@@ -440,6 +435,7 @@ Capabilities & Tools:
     _socket = null;
   }
 
+  @override
   Future<void> disconnect() async {
     _userClosed = true;
     _reconnectTimer?.cancel();
