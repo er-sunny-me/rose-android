@@ -7,7 +7,7 @@ Every action passes a safety layer first: payments and OTPs are always
 blocked, sensitive actions ask before they run.
 
 Features:
-- On-device "Hey Rose" wake word (ONNX, no cloud wake audio)
+- On-device "Hey Rose" wake word (ONNX, no cloud wake audio) — TESTING ONLY for now
 - Voice providers: Gemini Live (default), OpenAI Realtime (testing phase,
   bring your own key), Mercury Voice
 - Multi-provider text brain: Gemini, NVIDIA NIM, OpenRouter, Cloudflare
@@ -18,7 +18,7 @@ Features:
   notification replies, alarms, reminders, routines
 - Optional Agent Link to Rose-PC over Tailscale
 
-Honest limits: OpenAI Realtime is testing-phase; after a reboot the app must
+Honest limits: the "Hey Rose" wake word is testing-only right now and may not trigger every time; OpenAI Realtime is testing-phase; after a reboot the app must
 be opened once for the wake word; some hardware toggles need a one-time
 local-ADB setup.
 
