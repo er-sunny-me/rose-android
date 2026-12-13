@@ -1,0 +1,26 @@
+Rose is a voice-first AI assistant that lives on your Android phone. Say
+"Hey Rose" and talk naturally (Gemini Live voice with camera and screen
+vision), or type — Rose can read your screen, open apps, reply to
+notifications, remember things, run routines, and write code through Xyz.IDE.
+
+Every action passes a safety layer first: payments and OTPs are always
+blocked, sensitive actions ask before they run.
+
+Features:
+- On-device "Hey Rose" wake word (ONNX, no cloud wake audio)
+- Voice providers: Gemini Live (default), OpenAI Realtime (testing phase,
+  bring your own key), Mercury Voice
+- Multi-provider text brain: Gemini, NVIDIA NIM, OpenRouter, Cloudflare
+  Workers AI, Z.ai, or your own custom provider — you bring your own API key,
+  stored encrypted on the phone
+- Editable skills, local memory with vector recall
+- Phone control via accessibility: screen reading, tap, type, scroll,
+  notification replies, alarms, reminders, routines
+- Optional Agent Link to Rose-PC over Tailscale
+
+Honest limits: OpenAI Realtime is testing-phase; after a reboot the app must
+be opened once for the wake word; some hardware toggles need a one-time
+local-ADB setup.
+
+Rose talks to external AI services you configure with your own keys
+(Gemini and others) — that is the core of the app, stated plainly here.
