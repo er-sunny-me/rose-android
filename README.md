@@ -52,3 +52,8 @@ Optional release signing: copy `android/key.properties.example` to `android/key.
 
 - [Rose-PC](https://github.com/er-sunny-me/rose-pc) — the desktop agent (GUI + `rose` CLI)
 - [Xyz.IDE](https://github.com/er-sunny-me/mobile-code) — phone IDE + Linux environment Rose codes in
+
+## License
+
+GPLv3 — use it, change it, share it, but keep your version open source
+under the same license. See [LICENSE](LICENSE).
