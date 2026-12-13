@@ -53,6 +53,14 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            // Compress native libs inside the APK (extracted on install) to stay
+            // under IzzyOnDroid's 30MB per-APK limit.
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
             // Uses android/key.properties when provided; falls back to debug signing for local/CI builds.
@@ -61,6 +69,8 @@ android {
             } else {
                 signingConfigs.getByName("debug")
             }
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
